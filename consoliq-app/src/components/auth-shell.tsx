@@ -19,17 +19,19 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
 
         <Brand inverted className="relative" />
 
-        <div className="relative mt-auto max-w-lg">
-          <p className="text-sm font-medium tracking-wide text-sidebar-primary uppercase">Group close, audit-ready</p>
-          <h1 className="mt-3 text-4xl leading-tight font-semibold text-white">
-            Every group figure traced back to the entry that produced it.
-          </h1>
-          <p className="mt-4 text-base text-sidebar-foreground/80">
-            Financial consolidation for multi-entity groups reporting under IFRS as endorsed in KSA, presented in SAR.
-          </p>
+        <div className="relative flex flex-1 flex-col justify-center">
+          <div className="max-w-lg">
+            <p className="text-sm font-medium tracking-wide text-sidebar-primary uppercase">Group close, audit-ready</p>
+            <h1 className="mt-3 text-4xl leading-tight font-semibold text-white">
+              Every group figure traced back to the entry that produced it.
+            </h1>
+            <p className="mt-4 text-base text-sidebar-foreground/80">
+              Financial consolidation for multi-entity groups reporting under IFRS as endorsed in KSA, presented in SAR.
+            </p>
+          </div>
         </div>
 
-        <div className="relative mt-12 flex flex-wrap gap-x-6 gap-y-2 text-xs text-sidebar-foreground/60">
+        <div className="relative flex flex-wrap gap-x-6 gap-y-2 text-xs text-sidebar-foreground/60">
           <span>SAR presentation currency</span>
           <span>Append-only audit trail</span>
           <span>Role-based access</span>
