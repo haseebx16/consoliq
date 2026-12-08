@@ -1,0 +1,220 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { FileSpreadsheet, Loader2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TB_COLUMNS, type TbColumnKey } from "@/lib/columns";
+import { importTrialBalance, previewTrialBalance, type TbPreview } from "./actions";
+
+const KEYS = Object.keys(TB_COLUMNS) as TbColumnKey[];
+
+export function UploadDialog({
+  entityId,
+  entityLabel,
+  periodId,
+  periodLabel,
+  replacing,
+}: {
+  entityId: string;
+  entityLabel: string;
+  periodId: string;
+  periodLabel: string;
+  replacing: boolean;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<TbPreview | null>(null);
+  const [mapping, setMapping] = useState<Record<TbColumnKey, number | null> | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function reset() {
+    setFile(null);
+    setPreview(null);
+    setMapping(null);
+  }
+
+  function onFile(f: File | undefined) {
+    if (!f) return;
+    setFile(f);
+    const fd = new FormData();
+    fd.set("file", f);
+    startTransition(async () => {
+      const res = await previewTrialBalance(fd);
+      if (!res.ok) {
+        toast.error(res.error);
+        setFile(null);
+        return;
+      }
+      setPreview(res.data!);
+      setMapping(res.data!.guess);
+    });
+  }
+
+  function onImport() {
+    if (!file || !mapping) return;
+    const fd = new FormData();
+    fd.set("file", file);
+    fd.set("entityId", entityId);
+    fd.set("periodId", periodId);
+    for (const k of KEYS) fd.set(`col_${k}`, mapping[k] === null ? "" : String(mapping[k]));
+    startTransition(async () => {
+      const res = await importTrialBalance(fd);
+      if (!res.ok) return void toast.error(res.error, { duration: 10000 });
+      toast.success(res.message);
+      setOpen(false);
+      reset();
+      router.push(`/trial-balances/${res.data}`);
+    });
+  }
+
+  const usesDrCr = mapping && (mapping.debit !== null || mapping.credit !== null);
+  const ready = mapping && mapping.code !== null && mapping.name !== null && (usesDrCr || mapping.balance !== null);
+
+  return (
+    <>
+      <Button variant={replacing ? "ghost" : "outline"} size="sm" onClick={() => setOpen(true)}>
+        <Upload />
+        {replacing ? "Re-upload" : "Upload"}
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) reset();
+        }}
+      >
+        <DialogContent className="sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Upload trial balance</DialogTitle>
+            <DialogDescription>
+              {entityLabel} · {periodLabel}
+              {replacing && " · replaces the current draft"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {!preview ? (
+            <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors hover:border-primary/50 hover:bg-secondary/40">
+              {pending ? (
+                <Loader2 className="size-8 animate-spin text-primary" />
+              ) : (
+                <FileSpreadsheet className="size-8 text-primary" />
+              )}
+              <div>
+                <p className="font-medium">{pending ? `Reading ${file?.name}...` : "Choose an Excel or CSV file"}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Any layout works. You will match the columns next. Max 10 MB.
+                </p>
+              </div>
+              <input
+                type="file"
+                accept=".xlsx,.csv"
+                className="hidden"
+                disabled={pending}
+                onChange={(e) => onFile(e.target.files?.[0])}
+              />
+            </label>
+          ) : (
+            <div className="space-y-5">
+              <div className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
+                <FileSpreadsheet className="size-4 text-primary" />
+                <span className="font-medium">{file?.name}</span>
+                <span className="text-muted-foreground">· {preview.rowCount} rows</span>
+                <button className="ms-auto text-xs text-primary hover:underline" onClick={reset}>
+                  Change file
+                </button>
+              </div>
+
+              <div>
+                <p className="mb-3 text-sm font-medium">Match your columns</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {KEYS.map((k) => (
+                    <div key={k} className="space-y-1.5">
+                      <Label className="text-xs">
+                        {TB_COLUMNS[k].label}
+                        {TB_COLUMNS[k].required && <span className="text-destructive"> *</span>}
+                      </Label>
+                      <NativeSelect
+                        value={mapping?.[k] ?? ""}
+                        onChange={(e) =>
+                          setMapping((m) => ({ ...m!, [k]: e.target.value === "" ? null : Number(e.target.value) }))
+                        }
+                      >
+                        <option value="">— Not in file —</option>
+                        {preview.headers.map((h, i) => (
+                          <option key={i} value={i}>
+                            {h}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Use Debit and Credit columns, or a single Net balance column where debits are positive.
+                </p>
+              </div>
+
+              <div>
+                <p className="mb-2 text-sm font-medium">Preview</p>
+                <div className="max-h-56 overflow-auto rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        {preview.headers.map((h, i) => {
+                          const as = KEYS.find((k) => mapping?.[k] === i);
+                          return (
+                            <TableHead key={i} className="whitespace-nowrap">
+                              {h}
+                              {as && <span className="ms-1 text-xs font-normal text-primary">→ {TB_COLUMNS[as].label}</span>}
+                            </TableHead>
+                          );
+                        })}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {preview.sample.map((r, ri) => (
+                        <TableRow key={ri}>
+                          {r.map((c, ci) => (
+                            <TableCell key={ci} className="whitespace-nowrap text-xs">
+                              {c}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            {preview && (
+              <Button onClick={onImport} disabled={!ready || pending}>
+                {pending && <Loader2 className="animate-spin" />}
+                Validate and import
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

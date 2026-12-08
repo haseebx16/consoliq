@@ -1,0 +1,2 @@
+ALTER TABLE "consolidation_runs" ADD COLUMN "preview" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "consolidation_runs" ADD COLUMN "entity_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;

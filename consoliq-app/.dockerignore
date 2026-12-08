@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.gitignore
+*.md
+.env*
+!.env.example
+coverage
+.vercel
+*.tsbuildinfo
+agent-transcripts
+Dockerfile
+.dockerignore
