@@ -1,16 +1,4 @@
-import { ArrowLeftRight, FileCheck2, Landmark, Layers, Lock, Network, ShieldCheck, Upload } from "lucide-react";
 import { Brand } from "@/components/brand";
-
-const STEPS = [
-  { icon: Upload, label: "Collect" },
-  { icon: Layers, label: "Map" },
-  { icon: Landmark, label: "Translate" },
-  { icon: ArrowLeftRight, label: "Intercompany" },
-  { icon: Network, label: "Eliminate" },
-  { icon: FileCheck2, label: "Adjust" },
-  { icon: Lock, label: "Approve" },
-  { icon: ShieldCheck, label: "Report" },
-];
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
@@ -39,21 +27,6 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <p className="mt-4 text-base text-sidebar-foreground/80">
             Financial consolidation for multi-entity groups reporting under IFRS as endorsed in KSA, presented in SAR.
           </p>
-
-          <div className="mt-10 grid grid-cols-4 gap-3">
-            {STEPS.map((s, i) => (
-              <div
-                key={s.label}
-                className="rounded-xl border border-white/10 bg-white/5 p-3 backdrop-blur-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <s.icon className="size-4 text-sidebar-primary" />
-                  <span className="text-[10px] font-medium text-sidebar-foreground/50">0{i + 1}</span>
-                </div>
-                <p className="mt-3 text-xs font-medium text-white">{s.label}</p>
-              </div>
-            ))}
-          </div>
         </div>
 
         <div className="relative mt-12 flex flex-wrap gap-x-6 gap-y-2 text-xs text-sidebar-foreground/60">
