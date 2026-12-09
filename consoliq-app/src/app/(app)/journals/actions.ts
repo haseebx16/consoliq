@@ -11,6 +11,7 @@ import { runAction, UserError, type ActionResult } from "@/lib/action";
 import { periodLabel } from "@/lib/format";
 import { parseAmount, toMoneyString } from "@/lib/money";
 import { assertPeriodOpen } from "@/lib/periods";
+import { canBypassSoD } from "@/lib/permissions";
 import { requireAction, type CurrentUser } from "@/lib/session";
 
 const EDITABLE = ["draft", "rejected"] as const;
@@ -281,7 +282,7 @@ export async function reviewJournal(
     if (!journal) throw new UserError("Journal not found.");
     await assertPeriodOpen(current.orgId, journal.periodId);
     if (journal.status !== "submitted") throw new UserError("Only submitted journals can be reviewed.");
-    if (journal.createdBy === current.id) {
+    if (!canBypassSoD(current.role) && journal.createdBy === current.id) {
       throw new UserError("Segregation of duties: you cannot review a journal you created.");
     }
 

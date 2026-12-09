@@ -12,6 +12,13 @@ const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
     show: (c) => can(c.role, "reports.view"),
   },
   {
+    href: "/account-mapping",
+    label: "Account Mapping",
+    icon: "accounts",
+    section: "Close",
+    show: (c) => can(c.role, "reports.view"),
+  },
+  {
     href: "/consolidation",
     label: "Consolidation",
     icon: "consolidation",

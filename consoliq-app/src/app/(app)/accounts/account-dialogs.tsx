@@ -96,7 +96,9 @@ export function AccountDialog({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{account ? `Edit ${account.code}` : "Add group account"}</DialogTitle>
-            <DialogDescription>Entity accounts are mapped to these during the close.</DialogDescription>
+            <DialogDescription>
+              Local accounts from trial balances map into these group accounts during the close.
+            </DialogDescription>
           </DialogHeader>
           <form action={(fd) => run(() => saveGroupAccount(fd), () => setOpen(false))} className="grid gap-4">
             {account && <input type="hidden" name="id" value={account.id} />}

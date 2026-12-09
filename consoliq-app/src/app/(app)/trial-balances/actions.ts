@@ -12,7 +12,7 @@ import { guessTbMapping, TB_COLUMNS, type TbColumnKey } from "@/lib/columns";
 import { periodLabel } from "@/lib/format";
 import { parseAmount, toMoneyString } from "@/lib/money";
 import { assertPeriodOpen } from "@/lib/periods";
-import { can } from "@/lib/permissions";
+import { can, canBypassSoD } from "@/lib/permissions";
 import {
   AuthError,
   assertEntityAccess,
@@ -258,6 +258,29 @@ async function loadEditableTb(current: CurrentUser, tbId: string) {
   return tb;
 }
 
+/** Mapping allowed on draft/rejected; admin may also remap while submitted. */
+async function loadMappableTb(current: CurrentUser, tbId: string) {
+  const [tb] = await db
+    .select({ tb: trialBalances, entity: entities })
+    .from(trialBalances)
+    .innerJoin(entities, eq(entities.id, trialBalances.entityId))
+    .where(and(eq(trialBalances.id, tbId), eq(entities.orgId, current.orgId)));
+  if (!tb) throw new UserError("Trial balance not found.");
+  assertEntityAccess(current, tb.entity.id);
+  await assertPeriodOpen(current.orgId, tb.tb.periodId);
+  const ok =
+    EDITABLE.includes(tb.tb.status as (typeof EDITABLE)[number]) ||
+    (tb.tb.status === "submitted" && canBypassSoD(current.role));
+  if (!ok) {
+    throw new UserError(
+      tb.tb.status === "approved"
+        ? "Reopen this trial balance before changing mappings."
+        : `This trial balance is ${tb.tb.status} and cannot be mapped.`,
+    );
+  }
+  return tb;
+}
+
 export async function mapEntityAccount(
   tbId: string,
   entityAccountId: string,
@@ -265,7 +288,7 @@ export async function mapEntityAccount(
 ): Promise<ActionResult> {
   return runAction(async () => {
     const current = await requireAction("tb.map");
-    const { entity } = await loadEditableTb(current, tbId);
+    const { entity } = await loadMappableTb(current, tbId);
 
     const [account] = await db
       .select()
@@ -303,7 +326,91 @@ export async function mapEntityAccount(
       );
     });
     revalidatePath(`/trial-balances/${tbId}`);
+    revalidatePath("/account-mapping");
   });
+}
+
+/** Create a new group (global) account and map a local entity account to it. */
+export async function createGroupAccountAndMap(
+  tbId: string,
+  entityAccountId: string,
+  input: {
+    code: string;
+    name: string;
+    type: "asset" | "liability" | "equity" | "revenue" | "expense";
+    isIntercompany?: boolean;
+  },
+): Promise<ActionResult<{ groupAccountId: string }>> {
+  return runAction(async () => {
+    const current = await requireAction("tb.map");
+    const { entity } = await loadMappableTb(current, tbId);
+
+    const code = input.code.trim();
+    const name = input.name.trim();
+    if (!code || name.length < 2) throw new UserError("Code and name are required for the new group account.");
+
+    const [local] = await db
+      .select()
+      .from(entityAccounts)
+      .where(and(eq(entityAccounts.id, entityAccountId), eq(entityAccounts.entityId, entity.id)));
+    if (!local) throw new UserError("Local account not found.");
+
+    const [clash] = await db
+      .select({ id: groupAccounts.id })
+      .from(groupAccounts)
+      .where(and(eq(groupAccounts.orgId, current.orgId), eq(groupAccounts.code, code)));
+    if (clash) throw new UserError(`Group account ${code} already exists. Map to it instead.`);
+
+    const { DEFAULT_RATE_TYPE } = await import("@/lib/coa-template");
+    const groupAccountId = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(groupAccounts)
+        .values({
+          orgId: current.orgId,
+          code,
+          name,
+          type: input.type,
+          rateType: DEFAULT_RATE_TYPE[input.type],
+          isIntercompany: Boolean(input.isIntercompany),
+        })
+        .returning({ id: groupAccounts.id });
+      await tx
+        .update(entityAccounts)
+        .set({
+          groupAccountId: created.id,
+          mappingSource: "manual",
+          mappedBy: current.id,
+          mappedAt: new Date(),
+        })
+        .where(eq(entityAccounts.id, entityAccountId));
+      await writeAudit(
+        current,
+        {
+          action: "account.created",
+          targetType: "group_account",
+          targetId: created.id,
+          details: { code, name, type: input.type, mappedFrom: `${entity.code}:${local.code}` },
+        },
+        tx,
+      );
+      await writeAudit(
+        current,
+        {
+          action: "mapping.changed",
+          targetType: "entity_account",
+          targetId: entityAccountId,
+          details: { code: `${entity.code}:${local.code}`, to: created.id, createdGroup: true },
+        },
+        tx,
+      );
+      return created.id;
+    });
+
+    revalidatePath(`/trial-balances/${tbId}`);
+    revalidatePath("/accounts");
+    revalidatePath("/account-mapping");
+    return { groupAccountId };
+  }, "Group account created and mapped");
 }
 
 export type AiMapSuggestion = {
@@ -722,7 +829,10 @@ export async function reviewTrialBalance(
     if (!row) throw new UserError("Trial balance not found.");
     await assertPeriodOpen(current.orgId, row.tb.periodId);
     if (row.tb.status !== "submitted") throw new UserError("Only submitted trial balances can be reviewed.");
-    if (row.tb.submittedBy === current.id || row.tb.uploadedBy === current.id) {
+    if (
+      !canBypassSoD(current.role) &&
+      (row.tb.submittedBy === current.id || row.tb.uploadedBy === current.id)
+    ) {
       throw new UserError("Segregation of duties: you cannot review a trial balance you prepared.");
     }
 

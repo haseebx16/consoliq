@@ -9,7 +9,7 @@ import { entities, groupAccounts, journalLines, journals, periods, user } from "
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { can, canBypassSoD } from "@/lib/permissions";
 import { requirePage } from "@/lib/session";
 import { JournalForm } from "../journal-form";
 import { JournalStatusBadge } from "../status-badge";
@@ -124,7 +124,11 @@ export default async function JournalDetailPage({ params }: { params: Promise<{ 
             status={journal.status}
             periodOpen={period.status === "open"}
             canSubmit={editable}
-            canReview={can(current.role, "journal.review") && period.status === "open" && !isCreator}
+            canReview={
+              can(current.role, "journal.review") &&
+              period.status === "open" &&
+              (!isCreator || canBypassSoD(current.role))
+            }
             canDelete={editable && (isCreator || current.role === "admin")}
           />
         </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ArrowRight, Download } from "lucide-react";
+import { UploadEntryButton } from "./upload-entry";
 import { db } from "@/db";
 import { entities, entityAccounts, trialBalanceLines, trialBalances, user } from "@/db/schema";
 import { NoPeriod } from "@/components/no-period";
@@ -26,31 +27,27 @@ export default async function TrialBalancesPage({
   const { period: requested } = await searchParams;
   const { periods, selected } = await resolvePeriod(current.orgId, requested);
 
-  const header = (
-    <PageHeader
-      eyebrow="Close"
-      title="Trial balances"
-      description="Upload each entity's closing trial balance, map accounts to the group chart, then submit for review."
-      actions={
-        <>
-          <a
-            href="/api/templates/trial-balance"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted"
-          >
-            <Download className="size-4" />
-            Template
-          </a>
-          {selected && (
-            <PeriodPicker
-              periods={periods.map((p) => ({ id: p.id, label: periodLabel(p), locked: p.status === "locked" }))}
-              selectedId={selected.id}
-            />
-          )}
-        </>
-      }
-    />
-  );
-  if (!selected) return (<>{header}<NoPeriod /></>);
+  if (!selected) {
+    return (
+      <>
+        <PageHeader
+          eyebrow="Close"
+          title="Trial balances"
+          description="Upload each entity's closing trial balance. Local accounts from the file map into the group chart, then FX translation runs on consolidate."
+          actions={
+            <a
+              href="/api/templates/trial-balance"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted"
+            >
+              <Download className="size-4" />
+              Template
+            </a>
+          }
+        />
+        <NoPeriod />
+      </>
+    );
+  }
 
   const entityRows = await db
     .select()
@@ -109,7 +106,38 @@ export default async function TrialBalancesPage({
 
   return (
     <>
-      {header}
+      <PageHeader
+        eyebrow="Close"
+        title="Trial balances"
+        description="Upload each entity's closing trial balance. Local accounts from the file map into the group chart, then FX translation runs on consolidate."
+        actions={
+          <>
+            <a
+              href="/api/templates/trial-balance"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted"
+            >
+              <Download className="size-4" />
+              Template
+            </a>
+            <PeriodPicker
+              periods={periods.map((p) => ({ id: p.id, label: periodLabel(p), locked: p.status === "locked" }))}
+              selectedId={selected.id}
+            />
+            {canUpload && (
+              <UploadEntryButton
+                periodId={selected.id}
+                periodLabel={periodLabel(selected)}
+                entities={visible.map((e) => ({
+                  id: e.id,
+                  code: e.code,
+                  name: e.name,
+                  status: tbByEntity.get(e.id)?.status ?? "none",
+                }))}
+              />
+            )}
+          </>
+        }
+      />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Summary label="Uploaded" value={`${uploaded} / ${visible.length}`} />
@@ -124,7 +152,7 @@ export default async function TrialBalancesPage({
               <TableHead className="ps-4">Entity</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Lines</TableHead>
-              <TableHead className="text-right">Unmapped</TableHead>
+              <TableHead className="text-right">Unmapped local</TableHead>
               <TableHead className="text-right">Total debits</TableHead>
               <TableHead>Last upload</TableHead>
               <TableHead className="w-0" />
@@ -134,7 +162,7 @@ export default async function TrialBalancesPage({
             {visible.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                  No entities available to you.
+                  No entities available to you. Add companies under Group structure first.
                 </TableCell>
               </TableRow>
             )}
@@ -187,7 +215,7 @@ export default async function TrialBalancesPage({
                           href={`/trial-balances/${tb.id}`}
                           className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-sm font-medium text-primary hover:bg-muted"
                         >
-                          Open <ArrowRight className="size-3.5" />
+                          {s?.unmapped ? "Map local accounts" : "Open"} <ArrowRight className="size-3.5" />
                         </Link>
                       )}
                     </div>

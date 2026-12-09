@@ -23,47 +23,7 @@ export type MappingSuggestion = {
   source: "heuristic" | "ai";
 };
 
-const STOP = new Set([
-  "a", "an", "the", "and", "or", "of", "for", "in", "to", "on", "at", "by", "with", "from",
-  "account", "accounts", "gl", "code", "bal", "balance",
-]);
-
-function tokens(s: string) {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .split(/\s+/)
-    .filter((t) => t && !STOP.has(t) && t.length > 1);
-}
-
-function score(entity: EntityAccountRef, group: GroupAccountRef) {
-  const eCode = entity.code.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const gCode = group.code.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (eCode === gCode) return { confidence: 0.98, reason: "Exact account code match" };
-
-  const eTok = new Set(tokens(entity.name));
-  const gTok = new Set(tokens(`${group.name} ${group.code}`));
-  if (!eTok.size || !gTok.size) return { confidence: 0, reason: "" };
-
-  let overlap = 0;
-  for (const t of eTok) if (gTok.has(t)) overlap++;
-  const jaccard = overlap / new Set([...eTok, ...gTok]).size;
-
-  // Bonus if codes share a numeric prefix (e.g. 1000 vs 1001)
-  const eNum = entity.code.match(/\d+/)?.[0] ?? "";
-  const gNum = group.code.match(/\d+/)?.[0] ?? "";
-  const codeBonus =
-    eNum && gNum && (eNum.startsWith(gNum.slice(0, 2)) || gNum.startsWith(eNum.slice(0, 2))) ? 0.15 : 0;
-
-  const confidence = Math.min(0.95, jaccard * 0.9 + codeBonus);
-  if (confidence < 0.35) return { confidence: 0, reason: "" };
-  return {
-    confidence: Number(confidence.toFixed(2)),
-    reason: overlap
-      ? `Name overlap: ${[...eTok].filter((t) => gTok.has(t)).slice(0, 4).join(", ")}`
-      : "Similar account code pattern",
-  };
-}
+import { matchScore } from "@/lib/account-match";
 
 export function heuristicSuggestions(
   unmapped: EntityAccountRef[],
@@ -73,7 +33,7 @@ export function heuristicSuggestions(
   for (const e of unmapped) {
     let best: { group: GroupAccountRef; confidence: number; reason: string } | null = null;
     for (const g of chart) {
-      const s = score(e, g);
+      const s = matchScore(e, g);
       if (s.confidence > 0 && (!best || s.confidence > best.confidence)) {
         best = { group: g, confidence: s.confidence, reason: s.reason };
       }

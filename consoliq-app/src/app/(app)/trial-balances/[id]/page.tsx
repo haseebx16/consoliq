@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { entities, entityAccounts, groupAccounts, periods, trialBalanceLines, trialBalances, user } from "@/db/schema";
 import { Card } from "@/components/ui/card";
 import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { can, canBypassSoD } from "@/lib/permissions";
 import { canAccessEntity, requirePage } from "@/lib/session";
 import { TbStatusBadge } from "../status-badge";
 import { LinesTable } from "./lines-table";
@@ -84,6 +84,10 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
 
   const periodOpen = period.status === "open";
   const editable = periodOpen && (tb.status === "draft" || tb.status === "rejected");
+  const mappable =
+    periodOpen &&
+    can(current.role, "tb.map") &&
+    (editable || (tb.status === "submitted" && canBypassSoD(current.role)));
   const isPreparer = tb.uploadedBy === current.id || tb.submittedBy === current.id;
 
   return (
@@ -115,7 +119,11 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
           periodOpen={periodOpen}
           canSubmit={can(current.role, "tb.submit") && editable}
           canMap={can(current.role, "tb.map") && editable}
-          canReview={can(current.role, "tb.review") && periodOpen && !isPreparer}
+          canReview={
+            can(current.role, "tb.review") &&
+            periodOpen &&
+            (!isPreparer || canBypassSoD(current.role))
+          }
           unmapped={accountIds.size - mappedIds.size}
         />
       </div>
@@ -149,7 +157,7 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
 
       <LinesTable
         tbId={tb.id}
-        editable={editable && can(current.role, "tb.map")}
+        editable={mappable}
         canEditValues={editable && (can(current.role, "tb.upload") || can(current.role, "tb.map"))}
         lines={lines.map((l) => ({ ...l, groupIsIc: l.groupIsIc ?? false }))}
         accounts={accounts}

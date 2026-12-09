@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { hasLlm } from "@/lib/ai/client";
 import { periodLabel } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { can, canBypassSoD } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
 import { requirePage } from "@/lib/session";
 import { GenerateButton } from "./generate-button";
@@ -142,7 +142,7 @@ export default async function AiNotesPage({
                 createdAt: n.createdAt.toISOString(),
                 reviewerName: n.reviewerName,
                 reviewedAt: n.reviewedAt?.toISOString() ?? null,
-                isCreator: n.createdBy === current.id,
+                isCreator: n.createdBy === current.id && !canBypassSoD(current.role),
               }}
               periodOpen={selected.status === "open"}
               canEdit={can(current.role, "ai.generate")}

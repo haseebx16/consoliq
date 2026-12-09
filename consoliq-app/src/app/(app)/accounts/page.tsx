@@ -34,7 +34,7 @@ export default async function AccountsPage() {
       <PageHeader
         eyebrow="Setup"
         title="Group chart of accounts"
-        description="The common chart every entity maps into. Rate type controls how each account is translated to SAR."
+        description="Global accounts every local TB account maps into. Create accounts here, or create one while mapping a local account. Rate type controls SAR translation."
         actions={canManage && <ChartToolbar empty={accounts.length === 0} takenTags={takenTags} />}
       />
 

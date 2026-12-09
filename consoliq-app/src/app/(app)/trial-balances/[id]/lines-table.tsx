@@ -11,10 +11,10 @@ import { formatAmount } from "@/lib/format";
 import {
   addTbLine,
   deleteTbLine,
-  mapEntityAccount,
   setLinePartner,
   updateTbLine,
 } from "../actions";
+import { MapAccountCell } from "../map-account-cell";
 
 type Line = {
   id: string;
@@ -31,14 +31,6 @@ type Line = {
 };
 type Account = { id: string; code: string; name: string; type: string; isIntercompany: boolean };
 type Partner = { id: string; code: string; name: string };
-
-const TYPE_LABELS: Record<string, string> = {
-  asset: "Assets",
-  liability: "Liabilities",
-  equity: "Equity",
-  revenue: "Revenue",
-  expense: "Expenses",
-};
 
 function moneyDisplay(v: string) {
   return Number(v) ? String(Number(v)) : "";
@@ -62,12 +54,17 @@ export function LinesTable({
   const [filter, setFilter] = useState<"all" | "unmapped" | "ic">("all");
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState(initialLines);
+  const [chart, setChart] = useState(accounts);
   const [pending, startTransition] = useTransition();
-  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const accountById = useMemo(() => new Map(chart.map((a) => [a.id, a])), [chart]);
 
   useEffect(() => {
     setLines(initialLines);
   }, [initialLines]);
+
+  useEffect(() => {
+    setChart(accounts);
+  }, [accounts]);
 
   const visible = lines.filter((l) => {
     if (filter === "unmapped" && l.groupAccountId) return false;
@@ -165,11 +162,11 @@ export function LinesTable({
           <TableHeader>
             <TableRow>
               <TableHead className="w-28 ps-4">Code</TableHead>
-              <TableHead>Entity account</TableHead>
+              <TableHead>Local account</TableHead>
               <TableHead className="w-32 text-right">Debit</TableHead>
               <TableHead className="w-32 text-right">Credit</TableHead>
               <TableHead className="w-40">IC partner</TableHead>
-              <TableHead className="w-80">Group account</TableHead>
+              <TableHead className="w-96">Map to group account</TableHead>
               <TableHead className="w-16" />
             </TableRow>
           </TableHeader>
@@ -282,42 +279,19 @@ export function LinesTable({
                     )}
                   </TableCell>
                   <TableCell>
-                    {editable ? (
-                      <select
-                        className={`h-7 w-full rounded-md border bg-transparent px-1.5 text-xs ${
-                          !l.groupAccountId ? "border-amber-400" : ""
-                        }`}
-                        value={l.groupAccountId ?? ""}
-                        onChange={(e) => {
-                          const groupAccountId = e.target.value || null;
-                          const ga = groupAccountId ? accountById.get(groupAccountId) : undefined;
-                          patchLocal(l.id, {
-                            groupAccountId,
-                            groupIsIc: ga?.isIntercompany ?? false,
-                          });
-                          run(() => mapEntityAccount(tbId, l.accountId, groupAccountId));
-                        }}
-                      >
-                        <option value="">Select group account…</option>
-                        {Object.entries(TYPE_LABELS).map(([type, label]) => (
-                          <optgroup key={type} label={label}>
-                            {accounts
-                              .filter((a) => a.type === type)
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.code} · {a.name}
-                                </option>
-                              ))}
-                          </optgroup>
-                        ))}
-                      </select>
-                    ) : ga ? (
-                      <span className="text-sm">
-                        <span className="font-mono text-xs text-muted-foreground">{ga.code}</span> {ga.name}
-                      </span>
-                    ) : (
-                      <span className="text-sm text-amber-600">Unmapped</span>
-                    )}
+                    <MapAccountCell
+                      tbId={tbId}
+                      entityAccountId={l.accountId}
+                      localCode={l.code}
+                      localName={l.name}
+                      groupAccountId={l.groupAccountId}
+                      accounts={chart}
+                      editable={editable}
+                      onMapped={(groupAccountId, groupIsIc, extra) => {
+                        if (extra) setChart((prev) => (prev.some((a) => a.id === extra.id) ? prev : [...prev, extra]));
+                        patchLocal(l.id, { groupAccountId, groupIsIc });
+                      }}
+                    />
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">

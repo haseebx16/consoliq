@@ -27,12 +27,18 @@ export function UploadDialog({
   periodId,
   periodLabel,
   replacing,
+  triggerLabel,
+  triggerVariant = "outline",
+  triggerSize = "sm",
 }: {
   entityId: string;
   entityLabel: string;
   periodId: string;
   periodLabel: string;
   replacing: boolean;
+  triggerLabel?: string;
+  triggerVariant?: "outline" | "ghost" | "default";
+  triggerSize?: "sm" | "default";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -86,9 +92,13 @@ export function UploadDialog({
 
   return (
     <>
-      <Button variant={replacing ? "ghost" : "outline"} size="sm" onClick={() => setOpen(true)}>
+      <Button
+        variant={triggerVariant === "default" ? "default" : replacing && !triggerLabel ? "ghost" : triggerVariant}
+        size={triggerSize}
+        onClick={() => setOpen(true)}
+      >
         <Upload />
-        {replacing ? "Re-upload" : "Upload"}
+        {triggerLabel ?? (replacing ? "Re-upload" : "Upload")}
       </Button>
       <Dialog
         open={open}

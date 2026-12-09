@@ -11,7 +11,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: "Manages users, group structure, chart of accounts, FX rates and periods.",
+  admin: "Full access — manages setup and users, and can approve any pending TB, journal, or AI note from anyone.",
   controller: "Runs consolidation, resolves intercompany, approves journals and locks periods.",
   reviewer: "Reviews and approves trial balances and journals. Cannot create them.",
   preparer: "Uploads trial balances and maps accounts for assigned entities only.",
@@ -52,6 +52,7 @@ const MATRIX: Record<Role, Action[]> = {
     "tb.map",
     "tb.submit",
     "tb.review",
+    "intercompany.resolve",
     "consolidation.run",
     "journal.create",
     "journal.review",
@@ -82,6 +83,11 @@ const MATRIX: Record<Role, Action[]> = {
 
 export function can(role: Role, action: Action): boolean {
   return MATRIX[role].includes(action);
+}
+
+/** Admin may approve any pending item, including their own; other roles keep segregation of duties. */
+export function canBypassSoD(role: Role): boolean {
+  return role === "admin";
 }
 
 /** Preparers are limited to the entities they are assigned to; every other role sees the whole group. */

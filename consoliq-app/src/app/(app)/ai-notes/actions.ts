@@ -12,6 +12,7 @@ import { draftVarianceNotes, buildVariance } from "@/lib/ai/variance";
 import { periodLabel } from "@/lib/format";
 import { getLatestReport } from "@/lib/reports";
 import { assertPeriodOpen } from "@/lib/periods";
+import { canBypassSoD } from "@/lib/permissions";
 import { requireAction } from "@/lib/session";
 
 async function accountTotals(runId: string) {
@@ -193,7 +194,7 @@ export async function reviewNote(
     if (!note) throw new UserError("Note not found.");
     await assertPeriodOpen(current.orgId, note.periodId);
     if (note.status !== "submitted") throw new UserError("Only submitted notes can be reviewed.");
-    if (note.createdBy === current.id) {
+    if (!canBypassSoD(current.role) && note.createdBy === current.id) {
       throw new UserError("Segregation of duties: you cannot approve a note you generated.");
     }
 
