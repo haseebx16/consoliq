@@ -1,43 +1,26 @@
 import Link from "next/link";
+import Decimal from "decimal.js";
 import { and, count, desc, eq, sql } from "drizzle-orm";
-import {
-  ArrowLeftRight,
-  ArrowRight,
-  Building2,
-  CalendarRange,
-  Coins,
-  FileCheck2,
-  Landmark,
-  Layers,
-  Lock,
-  Network,
-  ShieldCheck,
-  Upload,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Building2, CalendarRange, Coins, Users, type LucideIcon } from "lucide-react";
+import { BarChart, ColumnChart, DonutChart } from "@/components/dashboard-charts";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/db";
 import {
   auditLog,
+  consolidationLines,
   consolidationRuns,
   entities,
-  entityAccounts,
-  fxRates,
-  journals,
   memberships,
   periods,
   trialBalances,
 } from "@/db/schema";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { describeAudit } from "@/lib/audit-labels";
-import { buildGroupTree, flattenTree } from "@/lib/group";
 import { formatDateTime, formatPct, periodLabel } from "@/lib/format";
+import { buildGroupTree, flattenTree } from "@/lib/group";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { getLatestReport } from "@/lib/reports";
 import { requirePage } from "@/lib/session";
-
-type StepStatus = "done" | "active" | "todo";
-type Step = { icon: LucideIcon; label: string; detail: string; status: StepStatus };
 
 export default async function DashboardPage({
   searchParams,
@@ -47,6 +30,7 @@ export default async function DashboardPage({
   const current = await requirePage();
   const { denied } = await searchParams;
   const orgId = current.orgId;
+  const ccy = current.presentationCurrency;
 
   const [entityRows, [userCount], periodRows, activity] = await Promise.all([
     db.select().from(entities).where(and(eq(entities.orgId, orgId), eq(entities.active, true))),
@@ -58,12 +42,61 @@ export default async function DashboardPage({
   const period = periodRows.find((p) => p.status === "open") ?? periodRows[0] ?? null;
   const tree = flattenTree(buildGroupTree(entityRows));
   const currencies = [...new Set(entityRows.map((e) => e.functionalCurrency))];
-  const foreignCurrencies = currencies.filter((c) => c !== current.presentationCurrency);
 
-  const steps = period
-    ? await closeSteps(orgId, period.id, period.status === "locked", entityRows.length, foreignCurrencies)
-    : null;
-  const doneCount = steps?.filter((s) => s.status === "done").length ?? 0;
+  const [tbStatusRows, report, entityContribution] = await Promise.all([
+    period
+      ? db
+          .select({
+            status: trialBalances.status,
+            n: count(),
+          })
+          .from(trialBalances)
+          .innerJoin(entities, eq(entities.id, trialBalances.entityId))
+          .where(and(eq(trialBalances.periodId, period.id), eq(entities.orgId, orgId)))
+          .groupBy(trialBalances.status)
+      : Promise.resolve([] as { status: string; n: number }[]),
+    period ? getLatestReport(orgId, period.id, ccy) : Promise.resolve(null),
+    period ? entityContributionBars(orgId, period.id) : Promise.resolve([] as { label: string; value: number }[]),
+  ]);
+
+  const ownershipSlices = tree.map((e) => ({
+    label: e.code,
+    value: Number(e.effectivePct.toFixed(2)),
+    hint: formatPct(e.effectivePct, 1),
+  }));
+
+  const tbStatusLabels: Record<string, string> = {
+    draft: "Draft",
+    submitted: "Submitted",
+    approved: "Approved",
+    rejected: "Rejected",
+  };
+  const tbSlices = tbStatusRows.map((r) => ({
+    label: tbStatusLabels[r.status] ?? r.status,
+    value: r.n,
+  }));
+  const tbTotal = tbSlices.reduce((s, x) => s + x.value, 0);
+
+  const typeTotals = new Map<string, Decimal>();
+  if (report) {
+    for (const a of report.accounts) {
+      typeTotals.set(a.type, (typeTotals.get(a.type) ?? new Decimal(0)).plus(a.amount.abs()));
+    }
+  }
+  const typeOrder = ["asset", "liability", "equity", "revenue", "expense"] as const;
+  const typeLabels: Record<(typeof typeOrder)[number], string> = {
+    asset: "Assets",
+    liability: "Liabilities",
+    equity: "Equity",
+    revenue: "Revenue",
+    expense: "Expenses",
+  };
+  const statementSlices = typeOrder
+    .map((t) => ({
+      label: typeLabels[t],
+      value: typeTotals.get(t)?.toNumber() ?? 0,
+    }))
+    .filter((s) => s.value > 0);
 
   return (
     <>
@@ -76,6 +109,11 @@ export default async function DashboardPage({
             {ROLE_DESCRIPTIONS[current.role]}
           </p>
         </div>
+        {period && (
+          <Badge variant="secondary" className="h-8 px-3 text-sm">
+            {periodLabel(period)} · {period.status === "locked" ? "Locked" : "Open"}
+          </Badge>
+        )}
       </div>
 
       {denied && (
@@ -96,61 +134,76 @@ export default async function DashboardPage({
         />
       </div>
 
-      <Card className="mt-6 overflow-hidden pb-0">
-        <CardHeader className="border-b">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Trial balance status</CardTitle>
+            <CardDescription>
+              {period ? `${periodLabel(period)} uploads by workflow stage` : "Open a period to track uploads"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DonutChart
+              slices={tbSlices}
+              centerValue={String(tbTotal)}
+              centerLabel={tbTotal === 1 ? "TB" : "TBs"}
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Ownership mix</CardTitle>
+            <CardDescription>Effective group ownership by entity</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BarChart slices={ownershipSlices} unit="%" emptyMessage="Add entities to see ownership" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-lg">Group close</CardTitle>
+              <CardTitle className="text-lg">Statement mix</CardTitle>
               <CardDescription>
-                {period ? `${periodLabel(period)} · ${doneCount} of 8 steps complete` : "Open a reporting period to start the close."}
+                {report
+                  ? `Latest consolidation totals · ${ccy}`
+                  : "Totals after you run consolidation"}
               </CardDescription>
             </div>
-            {period && (
-              <div className="flex items-center gap-3">
-                <div className="h-2 w-40 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(doneCount / 8) * 100}%` }} />
-                </div>
-                <span className="text-sm font-medium tabular-nums">{Math.round((doneCount / 8) * 100)}%</span>
-              </div>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {steps ? (
-            <ol className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
-              {steps.map((s, i) => (
-                <li key={s.label} className="bg-card p-5">
-                  <div className="flex items-center justify-between">
-                    <div
-                      className={`flex size-9 items-center justify-center rounded-lg ${
-                        s.status === "done"
-                          ? "bg-primary text-primary-foreground"
-                          : s.status === "active"
-                            ? "bg-secondary text-secondary-foreground ring-1 ring-primary/30"
-                            : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      <s.icon className="size-4" />
-                    </div>
-                    <span className="text-xs font-medium text-muted-foreground tabular-nums">Step {i + 1}</span>
-                  </div>
-                  <p className="mt-4 font-medium">{s.label}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{s.detail}</p>
-                  <StepBadge status={s.status} />
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div className="flex flex-col items-center gap-3 p-10 text-center">
-              <CalendarRange className="size-8 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No reporting period yet.</p>
-              <Link href="/periods" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-                Go to periods <ArrowRight className="size-3.5" />
-              </Link>
+            <Link href="/reports" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+              Reports <ArrowRight className="size-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <ColumnChart slices={statementSlices} unit={ccy} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg">Entity contribution</CardTitle>
+              <CardDescription>
+                {period ? `Translated local balances · ${periodLabel(period)}` : "By entity after consolidation"}
+              </CardDescription>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <Link
+              href="/consolidation"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
+              Consolidate <ArrowRight className="size-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <BarChart
+              slices={entityContribution}
+              unit={ccy}
+              emptyMessage="Run consolidation to see entity contribution"
+            />
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
@@ -211,18 +264,22 @@ export default async function DashboardPage({
             </div>
           </CardHeader>
           <CardContent>
-            <ol className="relative space-y-4 border-s ps-5">
-              {activity.map((a) => (
-                <li key={a.id} className="relative">
-                  <span className="absolute top-1.5 -start-[1.6rem] size-2.5 rounded-full border-2 border-background bg-primary" />
-                  <p className="text-sm">
-                    <span className="font-medium">{a.userEmail?.split("@")[0]}</span>{" "}
-                    <span className="text-muted-foreground">{describeAudit(a.action, a.details ?? null)}</span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">{formatDateTime(a.createdAt)}</p>
-                </li>
-              ))}
-            </ol>
+            {activity.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No activity yet.</p>
+            ) : (
+              <ol className="relative space-y-4 border-s ps-5">
+                {activity.map((a) => (
+                  <li key={a.id} className="relative">
+                    <span className="absolute top-1.5 -start-[1.6rem] size-2.5 rounded-full border-2 border-background bg-primary" />
+                    <p className="text-sm">
+                      <span className="font-medium">{a.userEmail?.split("@")[0]}</span>{" "}
+                      <span className="text-muted-foreground">{describeAudit(a.action, a.details ?? null)}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">{formatDateTime(a.createdAt)}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -230,97 +287,40 @@ export default async function DashboardPage({
   );
 }
 
-async function closeSteps(
-  orgId: string,
-  periodId: string,
-  locked: boolean,
-  entityCount: number,
-  foreignCurrencies: string[],
-): Promise<Step[]> {
-  const [[tb], [mapping], fx, [run], [jr]] = await Promise.all([
-    db
-      .select({
-        uploaded: count(),
-        approved: sql<number>`count(*) filter (where ${trialBalances.status} = 'approved')`.mapWith(Number),
-      })
-      .from(trialBalances)
-      .innerJoin(entities, eq(entities.id, trialBalances.entityId))
-      .where(and(eq(trialBalances.periodId, periodId), eq(entities.orgId, orgId))),
-    db
-      .select({ total: count(), mapped: count(entityAccounts.groupAccountId) })
-      .from(entityAccounts)
-      .innerJoin(entities, eq(entities.id, entityAccounts.entityId))
-      .where(eq(entities.orgId, orgId)),
-    db.select({ currency: fxRates.currency }).from(fxRates).where(eq(fxRates.periodId, periodId)),
-    db.select({ n: count() }).from(consolidationRuns).where(eq(consolidationRuns.periodId, periodId)),
-    db
-      .select({
-        total: count(),
-        pending: sql<number>`count(*) filter (where ${journals.status} in ('draft','submitted'))`.mapWith(Number),
-      })
-      .from(journals)
-      .where(and(eq(journals.periodId, periodId), eq(journals.orgId, orgId))),
-  ]);
+async function entityContributionBars(orgId: string, periodId: string) {
+  const [run] = await db
+    .select()
+    .from(consolidationRuns)
+    .where(and(eq(consolidationRuns.orgId, orgId), eq(consolidationRuns.periodId, periodId)))
+    .orderBy(desc(consolidationRuns.createdAt))
+    .limit(1);
+  if (!run) return [];
 
-  const status = (done: boolean, started: boolean): StepStatus => (done ? "done" : started ? "active" : "todo");
-  const fxHave = new Set(fx.map((f) => f.currency));
-  const fxMissing = foreignCurrencies.filter((c) => !fxHave.has(c));
-  const hasRun = run.n > 0;
+  const rows = await db
+    .select({
+      code: entities.code,
+      name: entities.name,
+      total: sql<string>`coalesce(sum(abs(${consolidationLines.amount})), 0)`,
+    })
+    .from(consolidationLines)
+    .innerJoin(entities, eq(entities.id, consolidationLines.entityId))
+    .where(
+      and(
+        eq(consolidationLines.runId, run.id),
+        eq(consolidationLines.stage, "translated"),
+        eq(entities.orgId, orgId),
+      ),
+    )
+    .groupBy(entities.code, entities.name)
+    .orderBy(desc(sql`sum(abs(${consolidationLines.amount}))`));
 
-  return [
-    {
-      icon: Upload,
-      label: "Collect",
-      detail: `${tb.uploaded} of ${entityCount} trial balances uploaded`,
-      status: status(entityCount > 0 && tb.uploaded >= entityCount, tb.uploaded > 0),
-    },
-    {
-      icon: Layers,
-      label: "Map & validate",
-      detail: mapping.total ? `${mapping.mapped} of ${mapping.total} accounts mapped` : "No accounts imported yet",
-      status: status(mapping.total > 0 && mapping.mapped === mapping.total, mapping.mapped > 0),
-    },
-    {
-      icon: Landmark,
-      label: "Translate",
-      detail: foreignCurrencies.length
-        ? fxMissing.length
-          ? `Rates missing: ${fxMissing.join(", ")}`
-          : "All rates entered"
-        : "All entities report in SAR",
-      status: status(fxMissing.length === 0 && (foreignCurrencies.length === 0 ? tb.uploaded > 0 : true), fxHave.size > 0),
-    },
-    {
-      icon: ArrowLeftRight,
-      label: "Intercompany",
-      detail: hasRun ? "Matched in latest run" : "Runs with consolidation",
-      status: status(hasRun, false),
-    },
-    {
-      icon: Network,
-      label: "Eliminate",
-      detail: hasRun ? `${run.n} consolidation run${run.n === 1 ? "" : "s"}` : "Not run yet",
-      status: status(hasRun, false),
-    },
-    {
-      icon: FileCheck2,
-      label: "Adjust",
-      detail: jr.total ? `${jr.pending} of ${jr.total} journals pending` : "No group journals",
-      status: status(hasRun && jr.pending === 0, jr.total > 0),
-    },
-    {
-      icon: ShieldCheck,
-      label: "Approve",
-      detail: `${tb.approved} of ${tb.uploaded} trial balances approved`,
-      status: status(tb.uploaded > 0 && tb.approved === tb.uploaded && tb.uploaded >= entityCount, tb.approved > 0),
-    },
-    {
-      icon: Lock,
-      label: "Report & lock",
-      detail: locked ? "Period locked" : "Period open",
-      status: status(locked, hasRun),
-    },
-  ];
+  return rows
+    .map((r) => ({
+      label: r.code,
+      value: new Decimal(r.total).toNumber(),
+      hint: undefined as string | undefined,
+    }))
+    .filter((r) => r.value > 0);
 }
 
 function Stat({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: string; value: number | string; hint: string }) {
@@ -338,12 +338,6 @@ function Stat({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: str
       </CardContent>
     </Card>
   );
-}
-
-function StepBadge({ status }: { status: StepStatus }) {
-  if (status === "done") return <Badge className="mt-3">Complete</Badge>;
-  if (status === "active") return <Badge variant="secondary" className="mt-3">In progress</Badge>;
-  return <Badge variant="outline" className="mt-3 text-muted-foreground">Not started</Badge>;
 }
 
 function EmptyHint({ icon: Icon, text, href, cta }: { icon: LucideIcon; text: string; href: string; cta: string }) {
