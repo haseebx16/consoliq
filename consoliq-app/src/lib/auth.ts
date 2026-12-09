@@ -21,6 +21,11 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 8,
     updateAge: 60 * 30,
+    // Avoid a DB round-trip on every navigation for a few minutes.
+    cookieCache: {
+      enabled: true,
+      maxAge: 5 * 60,
+    },
   },
   rateLimit: { enabled: true, window: 60, max: 30 },
 });
