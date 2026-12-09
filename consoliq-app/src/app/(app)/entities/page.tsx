@@ -9,7 +9,7 @@ import { buildGroupTree, flattenTree } from "@/lib/group";
 import { formatPct } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { canAccessEntity, requirePage } from "@/lib/session";
-import { EntityActions, EntityDialog, type EntityOption } from "./entity-dialog";
+import { EntityActions, EntityDialog, OrgSettingsDialog, type EntityOption } from "./entity-dialog";
 
 const METHOD_LABELS = { full: "Full", proportional: "Proportional", equity: "Equity" } as const;
 
@@ -27,8 +27,15 @@ export default async function EntitiesPage() {
       <PageHeader
         eyebrow="Setup"
         title="Group structure"
-        description="Entities, ownership and consolidation method. Effective % is the group's share through the ownership chain."
-        actions={canManage && <EntityDialog entities={options} hasRoot={rows.some((r) => r.parentId === null)} />}
+        description="Edit the consolidation group, parent company, intermediate holdings, and subsidiaries — ownership and consolidation method for each."
+        actions={
+          canManage && (
+            <>
+              <OrgSettingsDialog orgName={current.orgName} presentationCurrency={current.presentationCurrency} />
+              <EntityDialog entities={options} hasRoot={rows.some((r) => r.parentId === null)} />
+            </>
+          )
+        }
       />
 
       <Card className="p-0">
@@ -63,7 +70,11 @@ export default async function EntitiesPage() {
                     {e.depth > 0 && <span className="text-muted-foreground">└</span>}
                     <span className="font-mono text-xs text-muted-foreground">{e.code}</span>
                     <span className="font-medium">{e.name}</span>
-                    {e.depth === 0 && <Badge>Parent</Badge>}
+                    {e.depth === 0 ? (
+                      <Badge>Parent</Badge>
+                    ) : flat.some((c) => c.parentId === e.id) ? (
+                      <Badge variant="secondary">Holding</Badge>
+                    ) : null}
                   </div>
                 </TableCell>
                 <TableCell>{e.country}</TableCell>

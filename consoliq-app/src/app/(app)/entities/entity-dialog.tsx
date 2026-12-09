@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useAction } from "@/hooks/use-action";
-import { saveEntity, setEntityActive } from "./actions";
+import { saveEntity, setEntityActive, updateOrganization } from "./actions";
 
 export type EntityOption = { id: string; code: string; name: string; depth: number };
 
@@ -31,6 +31,64 @@ type EntityValues = {
   acquisitionEquity: string | null;
   active: boolean;
 };
+
+export function OrgSettingsDialog({
+  orgName,
+  presentationCurrency,
+}: {
+  orgName: string;
+  presentationCurrency: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const { pending, run } = useAction();
+
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Settings2 />
+        Group settings
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Group settings</DialogTitle>
+            <DialogDescription>
+              The consolidation group name and presentation currency (usually SAR).
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            action={(fd) => run(() => updateOrganization(fd), () => setOpen(false))}
+            className="grid gap-4"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="orgName">Group name</Label>
+              <Input id="orgName" name="orgName" defaultValue={orgName} required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="presentationCurrency">Presentation currency</Label>
+              <Input
+                id="presentationCurrency"
+                name="presentationCurrency"
+                defaultValue={presentationCurrency}
+                maxLength={3}
+                required
+                className="font-mono uppercase"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? "Saving..." : "Save group"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 export function EntityDialog({
   entities,
@@ -50,8 +108,9 @@ export function EntityDialog({
   const setOpen = onOpenChange ?? setInternalOpen;
   const { pending, run } = useAction();
 
-  const isRoot = entity ? entity.parentId === null : !hasRoot;
+  const creatingRoot = !entity && !hasRoot;
   const [parentId, setParentId] = useState(entity?.parentId ?? "");
+  const isParentEntity = entity ? parentId === "" : creatingRoot;
   const parentOptions = entities.filter((e) => e.id !== entity?.id);
 
   return (
@@ -59,28 +118,31 @@ export function EntityDialog({
       {!entity && (
         <Button onClick={() => setOpen(true)}>
           <Plus />
-          {hasRoot ? "Add subsidiary" : "Add group parent"}
+          {hasRoot ? "Add entity" : "Add group parent"}
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{entity ? `Edit ${entity.code}` : isRoot ? "Add group parent" : "Add subsidiary"}</DialogTitle>
+            <DialogTitle>
+              {entity
+                ? `Edit ${entity.code}`
+                : creatingRoot
+                  ? "Add group parent"
+                  : "Add entity"}
+            </DialogTitle>
             <DialogDescription>
-              {isRoot
-                ? "The ultimate parent company that presents the consolidated statements."
-                : "Set who owns this entity and how it is consolidated."}
+              {creatingRoot
+                ? "The ultimate parent that presents the consolidated statements."
+                : "Edit any company in the group — parent, intermediate holding, or subsidiary."}
             </DialogDescription>
           </DialogHeader>
-          <form
-            action={(fd) => run(() => saveEntity(fd), () => setOpen(false))}
-            className="grid gap-4"
-          >
+          <form action={(fd) => run(() => saveEntity(fd), () => setOpen(false))} className="grid gap-4">
             {entity && <input type="hidden" name="id" value={entity.id} />}
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="code">Code</Label>
-                <Input id="code" name="code" defaultValue={entity?.code} placeholder="SUB01" required />
+                <Input id="code" name="code" defaultValue={entity?.code} placeholder="HOLD" required />
               </div>
               <div className="col-span-2 space-y-2">
                 <Label htmlFor="name">Legal name</Label>
@@ -103,28 +165,32 @@ export function EntityDialog({
                 />
               </div>
             </div>
-            {!isRoot && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="parentId">Owned by</Label>
-                  <NativeSelect
-                    id="parentId"
-                    name="parentId"
-                    value={parentId}
-                    onChange={(e) => setParentId(e.target.value)}
-                    required
-                  >
-                    <option value="" disabled>
-                      Select parent entity
+
+            {!creatingRoot && (
+              <div className="space-y-2">
+                <Label htmlFor="parentId">Owned by</Label>
+                <NativeSelect
+                  id="parentId"
+                  name="parentId"
+                  value={parentId}
+                  onChange={(e) => setParentId(e.target.value)}
+                >
+                  <option value="">— Group parent (no owner) —</option>
+                  {parentOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {"\u00A0\u00A0".repeat(p.depth)}
+                      {p.code} — {p.name}
                     </option>
-                    {parentOptions.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {"\u00A0\u00A0".repeat(p.depth)}
-                        {p.code} — {p.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
+                  ))}
+                </NativeSelect>
+                <p className="text-xs text-muted-foreground">
+                  Leave empty for the consolidating parent. Intermediate holdings and subsidiaries pick their owner here.
+                </p>
+              </div>
+            )}
+
+            {!isParentEntity && (
+              <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label htmlFor="ownershipPct">Ownership %</Label>
@@ -155,15 +221,12 @@ export function EntityDialog({
                     name="acquisitionEquity"
                     inputMode="decimal"
                     defaultValue={entity?.acquisitionEquity ?? ""}
-                    placeholder="Defaults to the subsidiary's share capital"
+                    placeholder="Defaults to the entity's share capital"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Used for goodwill and to split pre- and post-acquisition reserves.
-                  </p>
                 </div>
               </>
             )}
-            {isRoot && (
+            {isParentEntity && (
               <>
                 <input type="hidden" name="ownershipPct" value="100" />
                 <input type="hidden" name="method" value="full" />

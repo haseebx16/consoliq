@@ -1,5 +1,6 @@
 const LABELS: Record<string, string> = {
   "organization.created": "created the group workspace",
+  "organization.updated": "updated group settings",
   "entity.created": "added an entity",
   "entity.updated": "updated an entity",
   "entity.activated": "activated an entity",

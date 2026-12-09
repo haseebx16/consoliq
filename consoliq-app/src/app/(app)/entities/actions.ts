@@ -4,11 +4,43 @@ import { revalidatePath } from "next/cache";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { entities } from "@/db/schema";
+import { entities, organizations } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { runAction, UserError, type ActionResult } from "@/lib/action";
 import { wouldCreateCycle } from "@/lib/group";
 import { requireAction } from "@/lib/session";
+
+export async function updateOrganization(formData: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const current = await requireAction("structure.manage");
+    const orgName = z.string().trim().min(2, "Group name is required").parse(formData.get("orgName"));
+    const presentationCurrency = z
+      .string()
+      .trim()
+      .length(3, "Currency must be a 3-letter code")
+      .transform((c) => c.toUpperCase())
+      .parse(formData.get("presentationCurrency"));
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(organizations)
+        .set({ name: orgName, presentationCurrency })
+        .where(eq(organizations.id, current.orgId));
+      await writeAudit(
+        current,
+        {
+          action: "organization.updated",
+          targetType: "organization",
+          targetId: current.orgId,
+          details: { name: orgName, presentationCurrency },
+        },
+        tx,
+      );
+    });
+    revalidatePath("/entities");
+    revalidatePath("/dashboard");
+  }, "Group settings saved");
+}
 
 const entitySchema = z.object({
   id: z.uuid().optional(),
