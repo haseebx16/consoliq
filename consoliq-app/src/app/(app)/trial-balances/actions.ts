@@ -326,7 +326,7 @@ export async function mapEntityAccount(
       );
     });
     revalidatePath(`/trial-balances/${tbId}`);
-    revalidatePath("/account-mapping");
+    revalidatePath("/accounts");
   });
 }
 
@@ -408,7 +408,7 @@ export async function createGroupAccountAndMap(
 
     revalidatePath(`/trial-balances/${tbId}`);
     revalidatePath("/accounts");
-    revalidatePath("/account-mapping");
+    revalidatePath("/accounts");
     return { groupAccountId };
   }, "Group account created and mapped");
 }
