@@ -18,15 +18,20 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { createGroupAccountAndMap, mapEntityAccount } from "./actions";
 
+type AccountType = "asset" | "liability" | "equity" | "revenue" | "expense";
 type Account = { id: string; code: string; name: string; type: string; isIntercompany: boolean };
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS: Record<AccountType, string> = {
   asset: "Assets",
   liability: "Liabilities",
   equity: "Equity",
   revenue: "Revenue",
   expense: "Expenses",
 };
+
+function parseAccountType(value: string): AccountType {
+  return value in TYPE_LABELS ? (value as AccountType) : "asset";
+}
 
 export function MapAccountCell({
   tbId,
@@ -152,7 +157,7 @@ export function MapAccountCell({
               const fd = new FormData(e.currentTarget);
               const code = String(fd.get("code") ?? "");
               const name = String(fd.get("name") ?? "");
-              const type = String(fd.get("type") ?? "asset") as Account["type"];
+              const type = parseAccountType(String(fd.get("type") ?? "asset"));
               const isIntercompany = fd.get("isIntercompany") === "on";
               startTransition(async () => {
                 const res = await createGroupAccountAndMap(tbId, entityAccountId, {
