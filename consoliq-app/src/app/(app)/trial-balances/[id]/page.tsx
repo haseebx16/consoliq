@@ -84,10 +84,7 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
 
   const periodOpen = period.status === "open";
   const editable = periodOpen && (tb.status === "draft" || tb.status === "rejected");
-  const mappable =
-    periodOpen &&
-    can(current.role, "tb.map") &&
-    (editable || (tb.status === "submitted" && canBypassSoD(current.role)));
+  const mappable = periodOpen && can(current.role, "tb.map");
   const isPreparer = tb.uploadedBy === current.id || tb.submittedBy === current.id;
 
   return (
@@ -118,7 +115,7 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
           status={tb.status}
           periodOpen={periodOpen}
           canSubmit={can(current.role, "tb.submit") && editable}
-          canMap={can(current.role, "tb.map") && editable}
+          canMap={mappable}
           canReview={
             can(current.role, "tb.review") &&
             periodOpen &&

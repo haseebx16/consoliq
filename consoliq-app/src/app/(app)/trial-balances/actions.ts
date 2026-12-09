@@ -258,7 +258,7 @@ async function loadEditableTb(current: CurrentUser, tbId: string) {
   return tb;
 }
 
-/** Mapping allowed on draft/rejected; admin may also remap while submitted. */
+/** Mapping is allowed while the period is open, for any TB status (amounts stay locked separately). */
 async function loadMappableTb(current: CurrentUser, tbId: string) {
   const [tb] = await db
     .select({ tb: trialBalances, entity: entities })
@@ -268,16 +268,6 @@ async function loadMappableTb(current: CurrentUser, tbId: string) {
   if (!tb) throw new UserError("Trial balance not found.");
   assertEntityAccess(current, tb.entity.id);
   await assertPeriodOpen(current.orgId, tb.tb.periodId);
-  const ok =
-    EDITABLE.includes(tb.tb.status as (typeof EDITABLE)[number]) ||
-    (tb.tb.status === "submitted" && canBypassSoD(current.role));
-  if (!ok) {
-    throw new UserError(
-      tb.tb.status === "approved"
-        ? "Reopen this trial balance before changing mappings."
-        : `This trial balance is ${tb.tb.status} and cannot be mapped.`,
-    );
-  }
   return tb;
 }
 
@@ -429,7 +419,7 @@ export type AiMapSuggestion = {
 export async function suggestAiMappings(tbId: string): Promise<ActionResult<{ suggestions: AiMapSuggestion[]; engine: string }>> {
   return runAction(async () => {
     const current = await requireAction("tb.map");
-    const { entity } = await loadEditableTb(current, tbId);
+    const { entity } = await loadMappableTb(current, tbId);
 
     const unmapped = await db
       .select({ id: entityAccounts.id, code: entityAccounts.code, name: entityAccounts.name })
@@ -493,7 +483,7 @@ export async function applyAiMappings(
 ): Promise<ActionResult<number>> {
   return runAction(async () => {
     const current = await requireAction("tb.map");
-    const { entity } = await loadEditableTb(current, tbId);
+    const { entity } = await loadMappableTb(current, tbId);
     if (!mappings.length) throw new UserError("Select at least one suggestion to apply.");
 
     const chartIds = new Set(
@@ -548,7 +538,7 @@ export async function applyAiMappings(
 export async function autoMapByCode(tbId: string): Promise<ActionResult<number>> {
   return runAction(async () => {
     const current = await requireAction("tb.map");
-    const { entity } = await loadEditableTb(current, tbId);
+    const { entity } = await loadMappableTb(current, tbId);
 
     const unmapped = await db
       .select({ id: entityAccounts.id, code: entityAccounts.code })
@@ -585,7 +575,7 @@ export async function autoMapByCode(tbId: string): Promise<ActionResult<number>>
 export async function setLinePartner(tbId: string, lineId: string, partnerId: string | null): Promise<ActionResult> {
   return runAction(async () => {
     const current = await requireAction("tb.map");
-    const { entity } = await loadEditableTb(current, tbId);
+    const { entity } = await loadMappableTb(current, tbId);
     if (partnerId === entity.id) throw new UserError("An entity cannot be its own intercompany partner.");
     if (partnerId) {
       const [p] = await db

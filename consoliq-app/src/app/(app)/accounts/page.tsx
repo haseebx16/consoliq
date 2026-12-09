@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { periodLabel } from "@/lib/format";
-import { can, canBypassSoD } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
 import { canAccessEntity, requirePage } from "@/lib/session";
 import { AccountDialog, AccountRowEdit, ChartToolbar } from "./account-dialogs";
@@ -174,12 +174,7 @@ export default async function AccountsPage({
                 </TableHeader>
                 <TableBody>
                   {unique.map((row) => {
-                    const editable =
-                      canMap &&
-                      selected.status === "open" &&
-                      (row.tbStatus === "draft" ||
-                        row.tbStatus === "rejected" ||
-                        (row.tbStatus === "submitted" && canBypassSoD(current.role)));
+                    const editable = canMap && selected.status === "open";
                     return (
                       <TableRow key={row.id} className={!row.groupAccountId ? "bg-amber-50/40" : ""}>
                         <TableCell className="ps-4 font-medium">{row.entityCode}</TableCell>
