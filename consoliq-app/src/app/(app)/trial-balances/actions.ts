@@ -790,6 +790,7 @@ export async function submitTrialBalance(tbId: string): Promise<ActionResult> {
     });
     revalidatePath(`/trial-balances/${tbId}`);
     revalidatePath("/trial-balances");
+    revalidatePath("/review");
   }, "Submitted for review");
 }
 
@@ -849,6 +850,7 @@ export async function reviewTrialBalance(
     });
     revalidatePath(`/trial-balances/${tbId}`);
     revalidatePath("/trial-balances");
+    revalidatePath("/review");
   }, decision === "approve" ? "Trial balance approved" : "Trial balance rejected");
 }
 

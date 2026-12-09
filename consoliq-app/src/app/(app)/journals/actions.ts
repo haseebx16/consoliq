@@ -255,6 +255,7 @@ export async function submitJournal(journalId: string): Promise<ActionResult> {
     });
     revalidatePath(`/journals/${journalId}`);
     revalidatePath("/journals");
+    revalidatePath("/review");
   }, "Submitted for review");
 }
 
@@ -310,6 +311,7 @@ export async function reviewJournal(
     revalidatePath(`/journals/${journalId}`);
     revalidatePath("/journals");
     revalidatePath("/consolidation");
+    revalidatePath("/review");
   }, decision === "approve" ? "Journal approved" : "Journal rejected");
 }
 

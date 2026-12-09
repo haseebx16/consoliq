@@ -167,6 +167,7 @@ export async function submitNote(noteId: string): Promise<ActionResult> {
     await db.update(aiNotes).set({ status: "submitted" }).where(eq(aiNotes.id, noteId));
     await writeAudit(current, { action: "ai_note.submitted", targetType: "ai_note", targetId: noteId });
     revalidatePath("/ai-notes");
+    revalidatePath("/review");
   }, "Submitted for approval");
 }
 
@@ -213,6 +214,7 @@ export async function reviewNote(
       details: { comment: input.comment || null },
     });
     revalidatePath("/ai-notes");
+    revalidatePath("/review");
   }, decision === "approve" ? "Note approved" : "Note rejected");
 }
 

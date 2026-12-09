@@ -12,6 +12,13 @@ const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
     show: (c) => can(c.role, "reports.view"),
   },
   {
+    href: "/review",
+    label: "Review & approve",
+    icon: "review",
+    section: "Close",
+    show: (c) => can(c.role, "tb.review") || can(c.role, "journal.review") || can(c.role, "ai.review"),
+  },
+  {
     href: "/consolidation",
     label: "Consolidation",
     icon: "consolidation",
