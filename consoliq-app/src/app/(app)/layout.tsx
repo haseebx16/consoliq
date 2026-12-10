@@ -3,99 +3,114 @@ import { can } from "@/lib/permissions";
 import { AppSidebar, type NavItem } from "@/components/app-sidebar";
 
 const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "dashboard", section: "Overview", show: () => true },
+  // Overview
+  { href: "/dashboard", label: "Home", icon: "dashboard", section: "Overview", show: () => true },
   {
     href: "/close",
-    label: "Group close",
+    label: "Close dashboard",
     icon: "close",
-    section: "Close",
+    section: "Overview",
     show: (c) => can(c.role, "reports.view"),
   },
+
+  // Setup & data
+  {
+    href: "/data-pipeline",
+    label: "Data pipeline",
+    icon: "pipeline",
+    section: "Setup & data",
+    show: (c) => can(c.role, "reports.view"),
+  },
+  { href: "/entities", label: "Entities & ownership", icon: "entities", section: "Setup & data", show: () => true },
   {
     href: "/trial-balances",
     label: "Trial balances",
     icon: "trialBalances",
-    section: "Close",
+    section: "Setup & data",
     show: (c) => can(c.role, "reports.view"),
   },
   {
-    href: "/review",
-    label: "Review & approve",
-    icon: "review",
-    section: "Close",
-    show: (c) => can(c.role, "tb.review") || can(c.role, "journal.review") || can(c.role, "ai.review"),
+    href: "/accounts",
+    label: "Account mapping",
+    icon: "accounts",
+    section: "Setup & data",
+    show: (c) => can(c.role, "reports.view"),
+  },
+  { href: "/periods", label: "Periods", icon: "periods", section: "Setup & data", show: () => true },
+
+  // Close process
+  {
+    href: "/fx",
+    label: "Currency translation",
+    icon: "fx",
+    section: "Close process",
+    show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/intercompany",
     label: "Intercompany",
     icon: "intercompany",
-    section: "Close",
-    show: (c) => can(c.role, "reports.view"),
-  },
-  {
-    href: "/consolidation",
-    label: "Consolidation",
-    icon: "consolidation",
-    section: "Close",
+    section: "Close process",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/journals",
-    label: "Group journals",
+    label: "Adjustments",
     icon: "journals",
-    section: "Close",
+    section: "Close process",
+    show: (c) => can(c.role, "reports.view"),
+  },
+  {
+    href: "/review",
+    label: "Review & approval",
+    icon: "review",
+    section: "Close process",
+    show: (c) => can(c.role, "tb.review") || can(c.role, "journal.review") || can(c.role, "ai.review"),
+  },
+
+  // Output
+  {
+    href: "/consolidation",
+    label: "Consolidation report",
+    icon: "consolidation",
+    section: "Output",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/reports",
-    label: "Reports",
+    label: "Financial statements",
     icon: "reports",
-    section: "Close",
+    section: "Output",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/ai-notes",
     label: "AI variance notes",
     icon: "aiNotes",
-    section: "Close",
+    section: "Output",
     show: (c) => can(c.role, "reports.view"),
   },
-  { href: "/fx", label: "FX rates", icon: "fx", section: "Close", show: (c) => can(c.role, "reports.view") },
-  { href: "/entities", label: "Group structure", icon: "entities", section: "Setup", show: () => true },
-  {
-    href: "/accounts",
-    label: "Chart of accounts",
-    icon: "accounts",
-    section: "Setup",
-    show: (c) => can(c.role, "reports.view"),
-  },
-  {
-    href: "/data-pipeline",
-    label: "Data pipeline",
-    icon: "pipeline",
-    section: "Setup",
-    show: (c) => can(c.role, "reports.view"),
-  },
-  { href: "/periods", label: "Periods", icon: "periods", section: "Setup", show: () => true },
+
+  // Governance
   {
     href: "/users",
     label: "Users & roles",
     icon: "users",
-    section: "Administration",
+    section: "Governance",
     show: (c) => can(c.role, "users.manage"),
   },
   {
     href: "/integrations",
     label: "Integrations & API",
     icon: "integrations",
-    section: "Administration",
+    section: "Governance",
     show: (c) => can(c.role, "users.manage"),
   },
   {
     href: "/audit",
-    label: "Audit log",
+    label: "Security & audit",
     icon: "audit",
-    section: "Administration",
+    section: "Governance",
     show: (c) => can(c.role, "audit.view"),
   },
 ];
