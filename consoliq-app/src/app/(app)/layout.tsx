@@ -69,6 +69,13 @@ const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
     section: "Setup",
     show: (c) => can(c.role, "reports.view"),
   },
+  {
+    href: "/data-pipeline",
+    label: "Data pipeline",
+    icon: "pipeline",
+    section: "Setup",
+    show: (c) => can(c.role, "reports.view"),
+  },
   { href: "/periods", label: "Periods", icon: "periods", section: "Setup", show: () => true },
   {
     href: "/users",

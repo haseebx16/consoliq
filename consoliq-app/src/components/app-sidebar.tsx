@@ -20,6 +20,7 @@ import {
   Sparkles,
   Target,
   Users,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { Brand } from "@/components/brand";
@@ -33,6 +34,7 @@ const ICONS = {
   entities: Building2,
   periods: CalendarRange,
   accounts: BookOpen,
+  pipeline: Workflow,
   trialBalances: FileSpreadsheet,
   review: ClipboardCheck,
   intercompany: ArrowLeftRight,
