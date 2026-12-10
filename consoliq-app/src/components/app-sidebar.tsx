@@ -18,6 +18,7 @@ import {
   Plug,
   ScrollText,
   Sparkles,
+  Target,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import type { Role } from "@/db/schema";
 
 const ICONS = {
   dashboard: LayoutDashboard,
+  close: Target,
   entities: Building2,
   periods: CalendarRange,
   accounts: BookOpen,
