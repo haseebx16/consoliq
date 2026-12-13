@@ -7,12 +7,18 @@ import { auth } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { runAction, UserError, type ActionResult } from "@/lib/action";
 
-const setupSchema = z.object({
-  orgName: z.string().trim().min(2, "Group name is required"),
-  name: z.string().trim().min(2, "Your name is required"),
-  email: z.email("Enter a valid email").transform((e) => e.toLowerCase()),
-  password: z.string().min(10, "Password must be at least 10 characters"),
-});
+const setupSchema = z
+  .object({
+    orgName: z.string().trim().min(2, "Group name is required"),
+    name: z.string().trim().min(2, "Your name is required"),
+    email: z.email("Enter a valid email").transform((e) => e.toLowerCase()),
+    password: z.string().min(10, "Password must be at least 10 characters"),
+    confirmPassword: z.string().min(1, "Confirm your password"),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
 
 let setupCache: { value: boolean; at: number; dbKey: string } | null = null;
 

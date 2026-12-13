@@ -40,10 +40,16 @@ export function SetupForm() {
             <Input id="email" name="email" type="email" className="h-10" required />
           </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="password">{t("setup.password")}</Label>
-          <Input id="password" name="password" type="password" minLength={10} className="h-10" required />
-          <p className="text-xs text-muted-foreground">{t("setup.passwordHint")}</p>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="password">{t("setup.password")}</Label>
+            <Input id="password" name="password" type="password" minLength={10} className="h-10" required />
+            <p className="text-xs text-muted-foreground">{t("setup.passwordHint")}</p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confirmPassword">{t("setup.confirmPassword")}</Label>
+            <Input id="confirmPassword" name="confirmPassword" type="password" minLength={10} className="h-10" required />
+          </div>
         </div>
         <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : null}

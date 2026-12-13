@@ -187,6 +187,7 @@ export const ar: Messages = {
     yourName: "الاسم الكامل",
     email: "البريد الوظيفي",
     password: "كلمة المرور",
+    confirmPassword: "تأكيد كلمة المرور",
     passwordHint: "عشرة أحرف على الأقل.",
     create: "إنشاء المساحة",
     creating: "جارٍ الإنشاء",

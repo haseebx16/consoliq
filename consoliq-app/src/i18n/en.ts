@@ -185,6 +185,7 @@ export const en = {
     yourName: "Your full name",
     email: "Work email",
     password: "Password",
+    confirmPassword: "Confirm password",
     passwordHint: "At least 10 characters.",
     create: "Create workspace",
     creating: "Creating workspace",
