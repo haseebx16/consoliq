@@ -91,11 +91,13 @@ export async function autoRatesForPeriod(opts: {
 }): Promise<AutoFxRow[]> {
   const { currencies, presentation, year, month } = opts;
   const last = lastDayOfMonth(year, month);
-  const start = ymd(year, month, 1);
-  const mid = ymd(year, month, Math.min(15, last));
   const periodEnd = ymd(year, month, last);
   const today = new Date();
   const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  // Don't request market dates that have not happened yet (current / future periods).
+  const clamp = (iso: string) => (iso > todayIso ? todayIso : iso);
+  const start = clamp(ymd(year, month, 1));
+  const mid = clamp(ymd(year, month, Math.min(15, last)));
   const monthEnded = periodEnd < todayIso;
   const closingDate: string | "latest" = monthEnded ? periodEnd : "latest";
 

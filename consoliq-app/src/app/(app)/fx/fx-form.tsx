@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -29,12 +30,15 @@ export function FxForm({
   presentation: string;
   editable: boolean;
 }) {
+  const router = useRouter();
   const { pending, run } = useAction();
   const { t } = useT();
   const missing = rows.filter((r) => !r.closing).length;
+  // Uncontrolled inputs keep typed values after RSC refresh unless we remount.
+  const formKey = rows.map((r) => `${r.currency}:${r.closing}:${r.average}:${r.historical}:${r.source}`).join("|");
 
   return (
-    <form action={(fd) => run(() => saveFxRates(fd))}>
+    <form key={formKey} action={(fd) => run(() => saveFxRates(fd), () => router.refresh())}>
       <input type="hidden" name="periodId" value={periodId} />
       <Card className="gap-0 p-0">
         <Table>
@@ -107,7 +111,7 @@ export function FxForm({
                 type="button"
                 variant="outline"
                 disabled={pending}
-                onClick={() => run(() => autoFillLatestFxRates(periodId))}
+                onClick={() => run(() => autoFillLatestFxRates(periodId), () => router.refresh())}
               >
                 {pending ? t("fx.fetching") : t("fx.autoFill")}
               </Button>
