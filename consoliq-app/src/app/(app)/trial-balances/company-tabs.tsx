@@ -8,7 +8,7 @@ export type CompanyTab = {
   name: string;
   depth: number;
   tbId: string | null;
-  status: string | null;
+  status: "draft" | "submitted" | "approved" | "rejected" | null;
 };
 
 export function CompanyTabs({

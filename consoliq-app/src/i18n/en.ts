@@ -257,4 +257,9 @@ export const en = {
   },
 } as const;
 
-export type Messages = typeof en;
+type DeepStringify<T> = {
+  [K in keyof T]: T[K] extends string ? string : DeepStringify<T[K]>;
+};
+
+/** Shape of the English dictionary; values are `string` so Arabic (and other locales) type-check. */
+export type Messages = DeepStringify<typeof en>;
