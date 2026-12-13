@@ -200,7 +200,7 @@ export default async function DataPipelinePage({
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-1">
+                    <div className="flex h-8 items-center justify-end gap-1.5 whitespace-nowrap">
                       {canUploadNow && (!e.tbId || e.status === "draft" || e.status === "rejected") && (
                         <UploadDialog
                           entityId={e.id}
@@ -209,12 +209,14 @@ export default async function DataPipelinePage({
                           periodLabel={periodLabel(selected)}
                           replacing={Boolean(e.tbId)}
                           triggerLabel={e.tbId ? "Re-upload" : "Upload CSV"}
+                          triggerSize="sm"
+                          triggerVariant="outline"
                         />
                       )}
                       {e.tbId && (
                         <Link
                           href={`/trial-balances/${e.tbId}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-sm font-medium text-primary hover:bg-muted"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2.5 text-sm font-medium text-primary hover:bg-muted"
                         >
                           Open <ArrowRight className="size-3.5" />
                         </Link>

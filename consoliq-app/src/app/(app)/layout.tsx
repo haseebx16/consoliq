@@ -1,9 +1,11 @@
 import { requirePage, type CurrentUser } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { AppSidebar, type NavItem } from "@/components/app-sidebar";
+import { AppOnboarding } from "@/components/app-onboarding";
+import { getNavBadges } from "@/lib/nav-badges";
 import { getT } from "@/i18n/get-locale";
 
-const NAV: (Omit<NavItem, "label" | "section"> & { labelKey: string; sectionKey: string; show: (c: CurrentUser) => boolean })[] = [
+const NAV: (Omit<NavItem, "label" | "section" | "badge"> & { labelKey: string; sectionKey: string; show: (c: CurrentUser) => boolean })[] = [
   { href: "/dashboard", labelKey: "nav.home", icon: "dashboard", sectionKey: "nav.overview", show: () => true },
   {
     href: "/data-pipeline",
@@ -95,11 +97,13 @@ const NAV: (Omit<NavItem, "label" | "section"> & { labelKey: string; sectionKey:
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const current = await requirePage();
   const { t } = await getT();
+  const badges = await getNavBadges(current);
   const items: NavItem[] = NAV.filter((n) => n.show(current)).map(({ href, labelKey, icon, sectionKey }) => ({
     href,
     label: t(labelKey),
     icon,
     section: t(sectionKey),
+    badge: badges[href] ?? 0,
   }));
 
   return (
@@ -112,6 +116,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="min-w-0 flex-1 overflow-x-auto">
         <div className="mx-auto max-w-7xl p-6 lg:p-10">{children}</div>
       </main>
+      <AppOnboarding orgId={current.orgId} presentationCurrency={current.presentationCurrency} />
     </div>
   );
 }

@@ -1,16 +1,23 @@
-export function Brand({ className = "", inverted = false }: { className?: string; inverted?: boolean }) {
+import Image from "next/image";
+
+export function Brand({
+  className = "",
+  inverted: _inverted = false,
+}: {
+  className?: string;
+  /** Kept for call sites; logo asset is used on light and dark surfaces. */
+  inverted?: boolean;
+}) {
   return (
-    <div className={`flex items-center gap-2.5 ${className}`}>
-      <div
-        className={`flex size-9 items-center justify-center rounded-xl text-base font-bold shadow-sm ${
-          inverted ? "bg-sidebar-primary text-sidebar-primary-foreground" : "bg-primary text-primary-foreground"
-        }`}
-      >
-        Q
-      </div>
-      <span className="text-xl font-semibold tracking-tight">
-        Consoli<span className={inverted ? "text-sidebar-primary" : "text-primary"}>Q</span>
-      </span>
+    <div className={`flex items-center ${className}`}>
+      <Image
+        src="/logo.png"
+        alt="ConsoliQ"
+        width={200}
+        height={56}
+        className="h-9 w-auto rounded-md object-contain"
+        priority
+      />
     </div>
   );
 }

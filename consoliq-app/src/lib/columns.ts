@@ -20,8 +20,8 @@ export const TB_COLUMNS = {
   name: { label: "Account name", required: true, aliases: ["account name", "description", "account description", "name", "title"] },
   debit: { label: "Debit", required: false, aliases: ["debit", "dr", "debit balance", "closing debit"] },
   credit: { label: "Credit", required: false, aliases: ["credit", "cr", "credit balance", "closing credit"] },
-  balance: { label: "Net balance (Dr +, Cr −)", required: false, aliases: ["balance", "net balance", "closing balance", "amount", "net"] },
-  partner: { label: "Intercompany partner (entity code)", required: false, aliases: ["partner", "counterparty", "intercompany", "ic partner", "trading partner", "partner entity"] },
+  balance: { label: "Net balance", required: false, aliases: ["balance", "net balance", "closing balance", "amount", "net"] },
+  partner: { label: "IC partner code", required: false, aliases: ["partner", "counterparty", "intercompany", "ic partner", "trading partner", "partner entity"] },
 } as const;
 
 export type TbColumnKey = keyof typeof TB_COLUMNS;

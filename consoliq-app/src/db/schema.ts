@@ -90,7 +90,7 @@ export const roleEnum = pgEnum("role", ["admin", "controller", "reviewer", "prep
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
-  presentationCurrency: char("presentation_currency", { length: 3 }).default("SAR").notNull(),
+  presentationCurrency: char("presentation_currency", { length: 3 }).default("USD").notNull(),
   ...timestamps,
 });
 
@@ -129,11 +129,11 @@ export const entities = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     country: char("country", { length: 2 }).default("SA").notNull(),
-    functionalCurrency: char("functional_currency", { length: 3 }).default("SAR").notNull(),
+    functionalCurrency: char("functional_currency", { length: 3 }).default("USD").notNull(),
     parentId: uuid("parent_id"),
     ownershipPct: numeric("ownership_pct", { precision: 9, scale: 6 }).default("100").notNull(),
     method: consolidationMethodEnum("method").default("full").notNull(),
-    /** Subsidiary's net assets at acquisition, in SAR. Drives goodwill and pre-acquisition reserves. */
+    /** Subsidiary's net assets at acquisition, in presentation currency. Drives goodwill and pre-acquisition reserves. */
     acquisitionEquity: numeric("acquisition_equity", { precision: 20, scale: 2 }),
     active: boolean("active").default(true).notNull(),
     ...timestamps,

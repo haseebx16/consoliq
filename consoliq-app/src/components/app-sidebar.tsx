@@ -43,7 +43,13 @@ const ICONS = {
   audit: ScrollText,
 } satisfies Record<string, LucideIcon>;
 
-export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; section: string };
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: keyof typeof ICONS;
+  section: string;
+  badge?: number;
+};
 
 function initials(name: string) {
   return name
@@ -96,6 +102,7 @@ export function AppSidebar({
                 .map((item) => {
                   const Icon = ICONS[item.icon];
                   const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const badge = item.badge && item.badge > 0 ? item.badge : 0;
                   return (
                     <Link
                       key={item.href}
@@ -109,8 +116,13 @@ export function AppSidebar({
                       {active && (
                         <span className="absolute inset-y-1.5 start-0 w-0.5 rounded-full bg-sidebar-primary" />
                       )}
-                      <Icon className={`size-4 ${active ? "text-sidebar-primary" : ""}`} />
-                      {item.label}
+                      <Icon className={`size-4 shrink-0 ${active ? "text-sidebar-primary" : ""}`} />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      {badge > 0 && (
+                        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-secondary px-1.5 text-[10px] font-semibold text-secondary-foreground">
+                          {badge > 99 ? "99+" : badge}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}

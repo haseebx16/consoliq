@@ -186,7 +186,7 @@ export function consolidate(input: EngineInput): EngineResult {
   }
   if (errors.length) return { lines: [], icPairs: [], warnings, errors, includedEntityIds: [...included] };
 
-  const translated = new Map<string, Decimal>(); // tb line id -> SAR
+  const translated = new Map<string, Decimal>(); // tb line id -> presentation currency
   const entityTotal = new Map<string, Decimal>();
   for (const l of lines) {
     const e = entityById.get(l.entityId)!;

@@ -19,7 +19,7 @@ export function formatAmount(value: Decimal.Value | null | undefined, dp = 2) {
     minimumFractionDigits: dp,
     maximumFractionDigits: dp,
   }).format(d.abs().toNumber());
-  return d.isNegative() ? `(${formatted})` : formatted;
+  return d.isNegative() ? `-${formatted}` : formatted;
 }
 
 export function formatDateTime(d: Date | string) {

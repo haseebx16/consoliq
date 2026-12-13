@@ -54,7 +54,10 @@ export async function completeSetup(formData: FormData): Promise<ActionResult> {
     });
 
     await db.transaction(async (tx) => {
-      const [org] = await tx.insert(organizations).values({ name: input.orgName }).returning();
+      const [org] = await tx
+        .insert(organizations)
+        .values({ name: input.orgName, presentationCurrency: "USD" })
+        .returning();
       await tx.insert(memberships).values({ orgId: org.id, userId: user.id, role: "admin" });
       await writeAudit(
         { id: user.id, email: user.email, role: "admin", orgId: org.id },

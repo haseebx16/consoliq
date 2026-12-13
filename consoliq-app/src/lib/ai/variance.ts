@@ -78,7 +78,7 @@ function heuristicNotes(rows: VarianceRow[], periodLabel: string, priorLabel: st
   const lines = rows.slice(0, 5).map((r) => {
     const dir = r.change.isPositive() ? "increased" : "decreased";
     const pct = r.pct === null ? "from nil" : `by ${Math.abs(r.pct)}%`;
-    return `${r.code} ${r.name} ${dir} ${pct} (${r.prior.toFixed(0)} → ${r.current.toFixed(0)} SAR).`;
+    return `${r.code} ${r.name} ${dir} ${pct} (${r.prior.toFixed(0)} → ${r.current.toFixed(0)}).`;
   });
 
   return [
@@ -88,7 +88,7 @@ function heuristicNotes(rows: VarianceRow[], periodLabel: string, priorLabel: st
     },
     ...rows.slice(0, 3).map((r) => ({
       groupAccountId: r.accountId,
-      content: `${r.name} moved from ${r.prior.toFixed(2)} to ${r.current.toFixed(2)} SAR (${r.change.isPositive() ? "+" : ""}${r.change.toFixed(2)}). Confirm whether this is volume, rate, acquisition, or classification.`,
+      content: `${r.name} moved from ${r.prior.toFixed(2)} to ${r.current.toFixed(2)} (${r.change.isPositive() ? "+" : ""}${r.change.toFixed(2)}). Confirm whether this is volume, rate, acquisition, or classification.`,
     })),
   ];
 }
@@ -104,7 +104,7 @@ export async function draftVarianceNotes(
 
   try {
     const text = await llmText(
-      `You are a group financial controller writing concise variance notes for a Saudi multi-entity group reporting under IFRS as endorsed in KSA (SOCPA). Amounts are SAR.
+      `You are a group financial controller writing concise variance notes for a multi-entity consolidation under IFRS. Amounts are in the group's presentation currency.
 Return ONLY JSON: {"notes":[{"groupCode": string|null, "content": string}]}
 - One overall note with groupCode null (4-8 sentences).
 - Up to 3 account-specific notes with the account's groupCode.

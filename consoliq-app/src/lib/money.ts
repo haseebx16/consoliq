@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 
 /**
- * Parses amounts as accountants write them: "1,234.56", "(1,234.56)", "-1234.56", "1 234,56", "SAR 1,000".
+ * Parses amounts as accountants write them: "1,234.56", "(1,234.56)", "-1234.56", "1 234,56", "USD 1,000".
  * Returns null for blanks and throws for anything else that isn't a number.
  */
 export function parseAmount(raw: string): Decimal | null {

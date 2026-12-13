@@ -24,7 +24,7 @@ import { getOnboardingState } from "@/lib/onboarding";
 import { getLatestReport } from "@/lib/reports";
 import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
-import { Onboarding } from "./onboarding";
+import { Onboarding } from "@/components/onboarding";
 
 export default async function DashboardPage({
   searchParams,
@@ -173,8 +173,6 @@ export default async function DashboardPage({
           {t("dashboard.denied")}
         </div>
       )}
-
-      <Onboarding state={onboarding} />
 
       {closeKpis && period && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

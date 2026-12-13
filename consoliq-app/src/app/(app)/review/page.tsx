@@ -1,21 +1,34 @@
-import { and, desc, eq } from "drizzle-orm";
+import Link from "next/link";
+import { and, desc, eq, gte, inArray, like, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ClipboardCheck, Inbox } from "lucide-react";
 import { db } from "@/db";
-import { entities, journals, periods, trialBalances, user } from "@/db/schema";
+import { auditLog, entities, journals, periods, trialBalances, user } from "@/db/schema";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { describeAudit, formatAuditDetails } from "@/lib/audit-labels";
 import { formatDateTime, periodLabel } from "@/lib/format";
 import { can, canBypassSoD } from "@/lib/permissions";
 import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 import { ReviewItemActions } from "./review-actions";
 
-export default async function ReviewPage() {
+const HISTORY_ACTIONS = ["tb.approved", "tb.rejected", "journal.approved", "journal.rejected"] as const;
+
+export default async function ReviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const current = await requirePage();
   const { t } = await getT();
+  const params = await searchParams;
   const canTb = can(current.role, "tb.review");
   const canJr = can(current.role, "journal.review");
 
@@ -143,6 +156,41 @@ export default async function ReviewPage() {
   items.sort((a, b) => (b.when?.getTime() ?? 0) - (a.when?.getTime() ?? 0));
   const actionable = items.filter((i) => i.canAct).length;
 
+  const kindFilter = typeof params.kind === "string" ? params.kind : "";
+  const decisionFilter = typeof params.decision === "string" ? params.decision : "";
+  const from = typeof params.from === "string" ? params.from : "";
+  const to = typeof params.to === "string" ? params.to : "";
+  const who = typeof params.who === "string" ? params.who : "";
+
+  const historyFilters = [
+    eq(auditLog.orgId, current.orgId),
+    inArray(auditLog.action, [...HISTORY_ACTIONS]),
+  ];
+  if (kindFilter === "tb") historyFilters.push(like(auditLog.action, "tb.%"));
+  if (kindFilter === "journal") historyFilters.push(like(auditLog.action, "journal.%"));
+  if (decisionFilter === "approved") historyFilters.push(like(auditLog.action, "%.approved"));
+  if (decisionFilter === "rejected") historyFilters.push(like(auditLog.action, "%.rejected"));
+  if (from) historyFilters.push(gte(auditLog.createdAt, new Date(`${from}T00:00:00`)));
+  if (to) historyFilters.push(lte(auditLog.createdAt, new Date(`${to}T23:59:59.999`)));
+  if (who) historyFilters.push(eq(auditLog.userId, who));
+
+  const history = await db
+    .select()
+    .from(auditLog)
+    .where(and(...historyFilters))
+    .orderBy(desc(auditLog.id))
+    .limit(80);
+
+  const recentReviewers = await db
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(user)
+    .innerJoin(auditLog, eq(auditLog.userId, user.id))
+    .where(and(eq(auditLog.orgId, current.orgId), inArray(auditLog.action, [...HISTORY_ACTIONS])))
+    .limit(200);
+  const reviewers = [...new Map(recentReviewers.map((r) => [r.id, r])).values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+
   return (
     <>
       <PageHeader
@@ -160,52 +208,170 @@ export default async function ReviewPage() {
         />
       </div>
 
-      {items.length === 0 ? (
-        <Card className="items-center gap-3 py-16 text-center">
-          <div className="flex size-12 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
-            <ClipboardCheck className="size-6" />
+      <section className="mb-10">
+        <h2 className="mb-3 text-lg font-semibold tracking-tight">Inbox</h2>
+        {items.length === 0 ? (
+          <Card className="items-center gap-3 py-16 text-center">
+            <div className="flex size-12 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+              <ClipboardCheck className="size-6" />
+            </div>
+            <p className="font-medium">Inbox clear</p>
+            <p className="max-w-md text-sm text-muted-foreground">Nothing is waiting for approval right now.</p>
+          </Card>
+        ) : (
+          <Card className="gap-0 overflow-hidden p-0">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead className="ps-4">Type</TableHead>
+                  <TableHead>Item</TableHead>
+                  <TableHead>Submitted by</TableHead>
+                  <TableHead>When</TableHead>
+                  <TableHead className="w-0" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => (
+                  <TableRow key={item.key}>
+                    <TableCell className="ps-4">
+                      <Badge variant="secondary">{item.kindLabel}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium">{item.title}</p>
+                      <p className="text-xs text-muted-foreground">{item.detail}</p>
+                      {item.blockedReason && (
+                        <p className="mt-1 text-xs text-amber-700">{item.blockedReason}</p>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm">{item.submitter}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {item.when ? formatDateTime(item.when) : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <ReviewItemActions kind={item.kind} id={item.id} href={item.href} canAct={item.canAct} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">History</h2>
+            <p className="text-sm text-muted-foreground">What was approved or rejected, when, by whom, and why.</p>
           </div>
-          <p className="font-medium">Inbox clear</p>
-          <p className="max-w-md text-sm text-muted-foreground">Nothing is waiting for approval right now.</p>
+        </div>
+
+        <Card className="mb-4 gap-0 p-4">
+          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Type</label>
+              <NativeSelect name="kind" defaultValue={kindFilter}>
+                <option value="">All types</option>
+                <option value="tb">Trial balances</option>
+                <option value="journal">Journals</option>
+              </NativeSelect>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Decision</label>
+              <NativeSelect name="decision" defaultValue={decisionFilter}>
+                <option value="">All decisions</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </NativeSelect>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Reviewer</label>
+              <NativeSelect name="who" defaultValue={who}>
+                <option value="">Anyone</option>
+                {reviewers.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">From</label>
+              <Input type="date" name="from" defaultValue={from} />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">To</label>
+              <Input type="date" name="to" defaultValue={to} />
+            </div>
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
+              <Button type="submit" size="sm">
+                Apply filters
+              </Button>
+              <Link href="/review" className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
+                Clear
+              </Link>
+            </div>
+          </form>
         </Card>
-      ) : (
+
         <Card className="gap-0 overflow-hidden p-0">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40">
-                <TableHead className="ps-4">Type</TableHead>
+                <TableHead className="ps-4">When</TableHead>
+                <TableHead>Decision</TableHead>
                 <TableHead>Item</TableHead>
-                <TableHead>Submitted by</TableHead>
-                <TableHead>When</TableHead>
-                <TableHead className="w-0" />
+                <TableHead>By</TableHead>
+                <TableHead className="pe-4">Why / note</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item) => (
-                <TableRow key={item.key}>
-                  <TableCell className="ps-4">
-                    <Badge variant="secondary">{item.kindLabel}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-medium">{item.title}</p>
-                    <p className="text-xs text-muted-foreground">{item.detail}</p>
-                    {item.blockedReason && (
-                      <p className="mt-1 text-xs text-amber-700">{item.blockedReason}</p>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-sm">{item.submitter}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {item.when ? formatDateTime(item.when) : "—"}
-                  </TableCell>
-                  <TableCell>
-                    <ReviewItemActions kind={item.kind} id={item.id} href={item.href} canAct={item.canAct} />
+              {history.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
+                    No review history matches these filters.
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                history.map((row) => {
+                  const details = (row.details ?? {}) as Record<string, unknown>;
+                  const comment =
+                    typeof details.comment === "string" && details.comment.trim()
+                      ? details.comment
+                      : "—";
+                  const approved = row.action.endsWith(".approved");
+                  const isTb = row.action.startsWith("tb.");
+                  const reviewer =
+                    reviewers.find((r) => r.id === row.userId)?.name ?? row.userEmail ?? "—";
+                  return (
+                    <TableRow key={row.id}>
+                      <TableCell className="ps-4 text-sm text-muted-foreground">
+                        {formatDateTime(row.createdAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={approved ? "default" : "destructive"}>
+                          {approved ? "Approved" : "Rejected"}
+                        </Badge>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {isTb ? "Trial balance" : "Journal"}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        <p className="font-medium">{describeAudit(row.action, details)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatAuditDetails(row.action, details) || "—"}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-sm">{reviewer}</TableCell>
+                      <TableCell className="pe-4 text-sm text-muted-foreground">{comment}</TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
             </TableBody>
           </Table>
         </Card>
-      )}
+      </section>
     </>
   );
 }

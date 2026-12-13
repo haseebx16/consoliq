@@ -195,14 +195,15 @@ export function UploadEntryButton({
 
                   <div>
                     <p className="mb-3 text-sm font-medium">Match your columns</p>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {KEYS.map((k) => (
-                        <div key={k} className="space-y-1.5">
-                          <Label className="text-xs">
+                        <div key={k} className="flex flex-col gap-1.5">
+                          <Label className="text-xs leading-none">
                             {TB_COLUMNS[k].label}
                             {TB_COLUMNS[k].required && <span className="text-destructive"> *</span>}
                           </Label>
                           <NativeSelect
+                            className="h-9 w-full"
                             value={mapping?.[k] ?? ""}
                             onChange={(e) =>
                               setMapping((m) => ({ ...m!, [k]: e.target.value === "" ? null : Number(e.target.value) }))
@@ -218,6 +219,9 @@ export function UploadEntryButton({
                         </div>
                       ))}
                     </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Use Debit and Credit columns, or a single Net balance column (debits positive, credits negative).
+                    </p>
                   </div>
 
                   <div>

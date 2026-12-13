@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Coins,
   GitMerge,
   ListChecks,
@@ -26,6 +27,7 @@ const ICONS: Record<OnboardingStepId, LucideIcon> = {
   accounts: BookOpen,
   pipeline: Workflow,
   mapping: ListChecks,
+  review: ClipboardCheck,
   fx: Coins,
   consolidate: GitMerge,
 };
@@ -166,7 +168,11 @@ function StepList({ state, compact = false }: { state: OnboardingState; compact?
         const Icon = ICONS[step.id];
         const isNext = state.next?.id === step.id;
         const pipelineDone = state.steps.find((s) => s.id === "pipeline")?.done;
-        const disabledOptional = step.optional && !step.done && step.id === "mapping" && !pipelineDone;
+        const disabledOptional =
+          step.optional &&
+          !step.done &&
+          (step.id === "mapping" || step.id === "review") &&
+          !pipelineDone;
 
         return (
           <li

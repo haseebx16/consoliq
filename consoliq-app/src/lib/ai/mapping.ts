@@ -63,7 +63,7 @@ export async function suggestMappings(
     if (!stillNeed.length) return { suggestions: base, engine: "heuristic" };
 
     const text = await llmText(
-      `You map entity general-ledger accounts onto a group's IFRS chart of accounts for Saudi financial consolidation.
+      `You map entity general-ledger accounts onto a group's IFRS chart of accounts for multi-entity financial consolidation.
 Return ONLY JSON: {"mappings":[{"entityCode":"...","groupCode":"...","confidence":0.0,"reason":"..."}]}
 confidence is 0-1. Skip accounts you cannot map confidently (below 0.5). Prefer exact meaning over similar codes.
 Intercompany entity accounts should map to intercompany group accounts when possible.`,

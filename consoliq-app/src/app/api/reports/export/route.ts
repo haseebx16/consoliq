@@ -81,7 +81,7 @@ export async function GET(request: Request) {
         disp(r.otherAdjustments),
         disp(r.consolidated),
       ]);
-      for (let c = 3; c <= headers.length; c++) row.getCell(c).numFmt = "#,##0.00;(#,##0.00)";
+      for (let c = 3; c <= headers.length; c++) row.getCell(c).numFmt = "#,##0.00;-#,##0.00";
     }
   }
 
@@ -136,11 +136,11 @@ function writeSheet(
       const display = r.type === "asset" || r.type === "expense" ? r.amount : r.amount.neg();
       sub = sub.plus(display);
       const row = ws.addRow([r.code, r.name, r.category ?? "", Number(display.toFixed(2))]);
-      row.getCell(4).numFmt = "#,##0.00;(#,##0.00)";
+      row.getCell(4).numFmt = "#,##0.00;-#,##0.00";
     }
     const total = ws.addRow(["", `Total ${type}`, "", Number(sub.toFixed(2))]);
     total.font = { bold: true };
-    total.getCell(4).numFmt = "#,##0.00;(#,##0.00)";
+    total.getCell(4).numFmt = "#,##0.00;-#,##0.00";
     ws.addRow([]);
   }
 
@@ -152,12 +152,12 @@ function writeSheet(
     const r1 = ws.addRow(["", "Total assets", "", Number(assets.toFixed(2))]);
     const r2 = ws.addRow(["", "Total liabilities and equity", "", Number(le.toFixed(2))]);
     r1.font = r2.font = { bold: true, size: 12 };
-    r1.getCell(4).numFmt = r2.getCell(4).numFmt = "#,##0.00;(#,##0.00)";
+    r1.getCell(4).numFmt = r2.getCell(4).numFmt = "#,##0.00;-#,##0.00";
   } else {
     const revenue = accounts.filter((a) => a.type === "revenue").reduce((s, a) => s.plus(a.amount.neg()), new Decimal(0));
     const expense = accounts.filter((a) => a.type === "expense").reduce((s, a) => s.plus(a.amount), new Decimal(0));
     const r = ws.addRow(["", "Profit / (loss) for the period", "", Number(revenue.minus(expense).toFixed(2))]);
     r.font = { bold: true, size: 12 };
-    r.getCell(4).numFmt = "#,##0.00;(#,##0.00)";
+    r.getCell(4).numFmt = "#,##0.00;-#,##0.00";
   }
 }

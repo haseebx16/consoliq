@@ -18,6 +18,7 @@ export type OnboardingStepId =
   | "accounts"
   | "pipeline"
   | "mapping"
+  | "review"
   | "fx"
   | "consolidate";
 
@@ -40,7 +41,7 @@ export type OnboardingState = {
 };
 
 export async function getOnboardingState(orgId: string, presentationCurrency: string): Promise<OnboardingState> {
-  const [entityRows, [accountCount], periodRows, [tbCount], [runCount]] = await Promise.all([
+  const [entityRows, [accountCount], periodRows, tbRows, [runCount]] = await Promise.all([
     db
       .select({ id: entities.id, currency: entities.functionalCurrency })
       .from(entities)
@@ -51,7 +52,7 @@ export async function getOnboardingState(orgId: string, presentationCurrency: st
       .from(periods)
       .where(eq(periods.orgId, orgId)),
     db
-      .select({ n: count() })
+      .select({ status: trialBalances.status })
       .from(trialBalances)
       .innerJoin(entities, eq(entities.id, trialBalances.entityId))
       .where(eq(entities.orgId, orgId)),
@@ -59,13 +60,15 @@ export async function getOnboardingState(orgId: string, presentationCurrency: st
   ]);
 
   const entityCount = entityRows.length;
+  const tbCount = tbRows.length;
+  const approvedTbCount = tbRows.filter((t) => t.status === "approved").length;
   const openPeriod = periodRows.find((p) => p.status === "open") ?? periodRows[0] ?? null;
   const foreignCurrencies = [...new Set(entityRows.map((e) => e.currency).filter((c) => c !== presentationCurrency))];
 
   let unmapped = 0;
   let fxMissing = 0;
 
-  if (openPeriod && tbCount.n > 0) {
+  if (openPeriod && tbCount > 0) {
     const [u] = await db
       .select({
         n: sql<number>`count(distinct ${entityAccounts.id})`.mapWith(Number),
@@ -115,15 +118,23 @@ export async function getOnboardingState(orgId: string, presentationCurrency: st
       title: "Import trial balances",
       description: "Upload each entity’s TB from the Data pipeline — local accounts auto-map where possible.",
       href: `/data-pipeline${periodQuery}`,
-      done: tbCount.n > 0,
+      done: tbCount > 0,
     },
     {
       id: "mapping",
       title: "Finish account mapping",
       description: "Fix any local accounts that did not auto-map to the group chart.",
       href: `/accounts${periodQuery}`,
-      done: tbCount.n > 0 && unmapped === 0,
-      optional: tbCount.n === 0,
+      done: tbCount > 0 && unmapped === 0,
+      optional: tbCount === 0,
+    },
+    {
+      id: "review",
+      title: "Review & approve trial balances",
+      description: "Submit and approve each entity’s TB so consolidation can use final figures.",
+      href: "/review",
+      done: tbCount > 0 && approvedTbCount > 0 && approvedTbCount === tbCount,
+      optional: tbCount === 0,
     },
     {
       id: "fx",

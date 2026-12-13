@@ -27,7 +27,7 @@ function CurrencySelect({
   name: string;
   defaultValue: string;
 }) {
-  const value = isCurrencyCode(defaultValue) ? defaultValue : "SAR";
+  const value = isCurrencyCode(defaultValue) ? defaultValue : "USD";
   return (
     <NativeSelect id={id} name={name} defaultValue={value} className="font-mono">
       {CURRENCY_CODES.map((code) => (
@@ -75,7 +75,7 @@ export function OrgSettingsDialog({
           <DialogHeader>
             <DialogTitle>Group settings</DialogTitle>
             <DialogDescription>
-              The consolidation group name and presentation currency (usually SAR).
+              The consolidation group name and presentation currency for reports.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -178,7 +178,7 @@ export function EntityDialog({
                 <CurrencySelect
                   id="functionalCurrency"
                   name="functionalCurrency"
-                  defaultValue={entity?.functionalCurrency ?? "SAR"}
+                  defaultValue={entity?.functionalCurrency ?? "USD"}
                 />
               </div>
             </div>
@@ -232,7 +232,7 @@ export function EntityDialog({
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="acquisitionEquity">Net assets at acquisition (SAR, optional)</Label>
+                  <Label htmlFor="acquisitionEquity">Net assets at acquisition (presentation currency, optional)</Label>
                   <Input
                     id="acquisitionEquity"
                     name="acquisitionEquity"

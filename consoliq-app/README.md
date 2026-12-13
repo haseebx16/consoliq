@@ -1,6 +1,6 @@
 # ConsoliQ
 
-KSA-oriented financial consolidation: trial balances → mapping → FX → consolidation → journals → reconciliation / BS / P&L / cash flow → AI variance notes, with RBAC and a hash-chained audit log.
+Multi-entity financial consolidation: trial balances → mapping → FX → consolidation → journals → reconciliation / BS / P&L → AI variance notes, with RBAC and a hash-chained audit log.
 
 ## Stack
 

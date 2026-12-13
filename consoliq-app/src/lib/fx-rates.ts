@@ -62,7 +62,7 @@ async function quoteFromOpenErApi(from: string, to: string): Promise<MarketQuote
   return { rate: new Decimal(n), asOf: typeof json.time_last_update_utc === "string" ? json.time_last_update_utc : "latest" };
 }
 
-/** Presentation units per 1 unit of `from` (e.g. SAR per 1 USD). */
+/** Presentation units per 1 unit of `from` (e.g. presentation currency per 1 USD). */
 export async function marketRate(from: string, to: string, date: string | "latest"): Promise<MarketQuote> {
   if (from.toUpperCase() === to.toUpperCase()) return { rate: new Decimal(1), asOf: date === "latest" ? new Date().toISOString().slice(0, 10) : date };
 
