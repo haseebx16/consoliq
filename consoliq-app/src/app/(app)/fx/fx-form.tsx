@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,24 @@ type Row = {
   source: "manual" | "auto" | null;
 };
 
+type Field = "closing" | "average" | "historical";
+
+function formatRate(v: string) {
+  if (!v) return "";
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : v;
+}
+
+function valuesFromRows(rows: Row[]) {
+  const next: Record<string, string> = {};
+  for (const r of rows) {
+    for (const k of ["closing", "average", "historical"] as const) {
+      next[`${k}_${r.currency}`] = formatRate(r[k]);
+    }
+  }
+  return next;
+}
+
 export function FxForm({
   periodId,
   rows,
@@ -34,11 +53,18 @@ export function FxForm({
   const { pending, run } = useAction();
   const { t } = useT();
   const missing = rows.filter((r) => !r.closing).length;
-  // Uncontrolled inputs keep typed values after RSC refresh unless we remount.
-  const formKey = rows.map((r) => `${r.currency}:${r.closing}:${r.average}:${r.historical}:${r.source}`).join("|");
+  const serverSig = useMemo(
+    () => rows.map((r) => `${r.currency}:${r.closing}:${r.average}:${r.historical}:${r.source}`).join("|"),
+    [rows],
+  );
+  const [values, setValues] = useState(() => valuesFromRows(rows));
+
+  useEffect(() => {
+    setValues(valuesFromRows(rows));
+  }, [serverSig, rows]);
 
   return (
-    <form key={formKey} action={(fd) => run(() => saveFxRates(fd), () => router.refresh())}>
+    <form action={(fd) => run(() => saveFxRates(fd), () => router.refresh())}>
       <input type="hidden" name="periodId" value={periodId} />
       <Card className="gap-0 p-0">
         <Table>
@@ -71,19 +97,23 @@ export function FxForm({
                     ))}
                   </div>
                 </TableCell>
-                {(["closing", "average", "historical"] as const).map((k) => (
-                  <TableCell key={k}>
-                    <Input
-                      name={`${k}_${r.currency}`}
-                      defaultValue={r[k] ? String(Number(r[k])) : ""}
-                      inputMode="decimal"
-                      placeholder="0.0000"
-                      className="w-32 tabular-nums"
-                      disabled={!editable}
-                      required
-                    />
-                  </TableCell>
-                ))}
+                {(["closing", "average", "historical"] as Field[]).map((k) => {
+                  const name = `${k}_${r.currency}`;
+                  return (
+                    <TableCell key={k}>
+                      <Input
+                        name={name}
+                        value={values[name] ?? ""}
+                        onChange={(e) => setValues((prev) => ({ ...prev, [name]: e.target.value }))}
+                        inputMode="decimal"
+                        placeholder="0.0000"
+                        className="w-32 tabular-nums"
+                        disabled={!editable}
+                        required
+                      />
+                    </TableCell>
+                  );
+                })}
                 <TableCell>
                   {!r.closing ? (
                     <Badge variant="destructive">Missing</Badge>

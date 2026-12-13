@@ -27,7 +27,6 @@ export default async function FxPage({
     <PageHeader
       eyebrow={t("pages.closeEyebrow")}
       title={t("pages.fxTitle")}
-      description={t("pages.fxDesc", { ccy: current.presentationCurrency })}
       actions={
         selected && (
           <PeriodPicker
