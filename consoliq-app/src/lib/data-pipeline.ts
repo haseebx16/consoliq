@@ -1,22 +1,17 @@
 import "server-only";
 import Decimal from "decimal.js";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
-  apiTokens,
   auditLog,
   entities,
   entityAccounts,
-  fxRates,
   trialBalanceLines,
   trialBalances,
   user,
 } from "@/db/schema";
 import { buildGroupTree, flattenTree } from "@/lib/group";
-import { periodLabel } from "@/lib/format";
-
-const ZERO = new Decimal(0);
 
 export type PipelineStageKey = "extract" | "land" | "validate" | "map" | "normalize" | "load";
 
@@ -51,21 +46,6 @@ export type PipelineEntity = {
   stages: PipelineStage[];
 };
 
-export type CommonTbRow = {
-  tbId: string;
-  loadLabel: string;
-  entityCode: string;
-  entityName: string;
-  periodLabel: string;
-  source: IngestMethod;
-  accountCode: string;
-  accountName: string;
-  localAmount: Decimal;
-  currency: string;
-  groupAmount: Decimal | null;
-  mapped: boolean;
-};
-
 export type LoadHistoryRow = {
   id: number;
   loadLabel: string;
@@ -81,18 +61,8 @@ export type LoadHistoryRow = {
 
 export type DataPipelineBundle = {
   entities: PipelineEntity[];
-  commonRows: CommonTbRow[];
   history: LoadHistoryRow[];
-  pushTokensActive: number;
   accountsInStore: number;
-  focus: PipelineEntity | null;
-  focusLines: {
-    code: string;
-    name: string;
-    debit: string;
-    credit: string;
-    mapped: boolean;
-  }[];
 };
 
 function loadLabel(tbId: string) {
@@ -128,8 +98,6 @@ function buildStages(opts: {
 export async function getDataPipeline(
   orgId: string,
   period: { id: string; year: number; month: number; specialPeriod: number | null },
-  presentationCurrency: string,
-  focusEntityKey?: string | null,
 ): Promise<DataPipelineBundle> {
   const entityRows = await db
     .select()
@@ -137,7 +105,6 @@ export async function getDataPipeline(
     .where(and(eq(entities.orgId, orgId), eq(entities.active, true)));
   const tree = flattenTree(buildGroupTree(entityRows));
   const entityIds = tree.map((e) => e.id);
-  const plabel = periodLabel(period);
 
   const uploader = alias(user, "uploader");
   const tbs = entityIds.length
@@ -216,60 +183,6 @@ export async function getDataPipeline(
     };
   });
 
-  const rates = await db
-    .select({ currency: fxRates.currency, closing: fxRates.closing })
-    .from(fxRates)
-    .where(eq(fxRates.periodId, period.id));
-  const rateByCcy = new Map(rates.map((r) => [r.currency, new Decimal(r.closing)]));
-
-  const commonRaw = tbIds.length
-    ? await db
-        .select({
-          tbId: trialBalanceLines.trialBalanceId,
-          entityId: entities.id,
-          entityCode: entities.code,
-          entityName: entities.name,
-          currency: entities.functionalCurrency,
-          source: trialBalances.source,
-          accountCode: entityAccounts.code,
-          accountName: entityAccounts.name,
-          debit: trialBalanceLines.debit,
-          credit: trialBalanceLines.credit,
-          mapped: entityAccounts.groupAccountId,
-        })
-        .from(trialBalanceLines)
-        .innerJoin(trialBalances, eq(trialBalances.id, trialBalanceLines.trialBalanceId))
-        .innerJoin(entities, eq(entities.id, trialBalances.entityId))
-        .innerJoin(entityAccounts, eq(entityAccounts.id, trialBalanceLines.entityAccountId))
-        .where(inArray(trialBalanceLines.trialBalanceId, tbIds))
-        .orderBy(entities.code, entityAccounts.code)
-        .limit(500)
-    : [];
-
-  const commonRows: CommonTbRow[] = commonRaw.map((r) => {
-    const local = new Decimal(r.debit).minus(r.credit);
-    let groupAmount: Decimal | null = null;
-    if (r.currency === presentationCurrency) groupAmount = local;
-    else {
-      const rate = rateByCcy.get(r.currency);
-      if (rate) groupAmount = local.mul(rate);
-    }
-    return {
-      tbId: r.tbId,
-      loadLabel: loadLabel(r.tbId),
-      entityCode: r.entityCode,
-      entityName: r.entityName,
-      periodLabel: plabel,
-      source: methodFromSource(r.source),
-      accountCode: r.accountCode,
-      accountName: r.accountName,
-      localAmount: local,
-      currency: r.currency,
-      groupAmount,
-      mapped: !!r.mapped,
-    };
-  });
-
   const uploads = await db
     .select()
     .from(auditLog)
@@ -299,62 +212,11 @@ export async function getDataPipeline(
     };
   });
 
-  const [tokenCount] = await db
-    .select({ n: sql<number>`count(*)`.mapWith(Number) })
-    .from(apiTokens)
-    .where(
-      and(
-        eq(apiTokens.orgId, orgId),
-        isNull(apiTokens.revokedAt),
-        sql`'tb.write' = any(${apiTokens.scopes})`,
-      ),
-    );
-
   const accountsInStore = pipelineEntities.reduce((s, e) => s + e.lines, 0);
-
-  const focusKey = focusEntityKey?.trim();
-  const focus =
-    (focusKey
-      ? pipelineEntities.find(
-          (e) =>
-            e.id === focusKey || e.code.toUpperCase() === focusKey.toUpperCase(),
-        )
-      : null) ??
-    pipelineEntities.find((e) => e.tbId) ??
-    pipelineEntities[0] ??
-    null;
-
-  let focusLines: DataPipelineBundle["focusLines"] = [];
-  if (focus?.tbId) {
-    const rows = await db
-      .select({
-        code: entityAccounts.code,
-        name: entityAccounts.name,
-        debit: trialBalanceLines.debit,
-        credit: trialBalanceLines.credit,
-        mapped: entityAccounts.groupAccountId,
-      })
-      .from(trialBalanceLines)
-      .innerJoin(entityAccounts, eq(entityAccounts.id, trialBalanceLines.entityAccountId))
-      .where(eq(trialBalanceLines.trialBalanceId, focus.tbId))
-      .orderBy(entityAccounts.code)
-      .limit(40);
-    focusLines = rows.map((r) => ({
-      code: r.code,
-      name: r.name,
-      debit: r.debit,
-      credit: r.credit,
-      mapped: !!r.mapped,
-    }));
-  }
 
   return {
     entities: pipelineEntities,
-    commonRows,
     history,
-    pushTokensActive: tokenCount.n,
     accountsInStore,
-    focus,
-    focusLines,
   };
 }

@@ -16,7 +16,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAction } from "@/hooks/use-action";
 import { reviewTrialBalance } from "@/app/(app)/trial-balances/actions";
 import { reviewJournal } from "@/app/(app)/journals/actions";
-import { reviewNote } from "@/app/(app)/ai-notes/actions";
 
 export function ReviewItemActions({
   kind,
@@ -24,7 +23,7 @@ export function ReviewItemActions({
   href,
   canAct,
 }: {
-  kind: "tb" | "journal" | "ai_note";
+  kind: "tb" | "journal";
   id: string;
   href: string;
   canAct: boolean;
@@ -35,18 +34,15 @@ export function ReviewItemActions({
 
   function approve() {
     if (kind === "tb") run(() => reviewTrialBalance(id, "approve"));
-    else if (kind === "journal") run(() => reviewJournal(id, "approve"));
-    else run(() => reviewNote(id, "approve"));
+    else run(() => reviewJournal(id, "approve"));
   }
 
   function reject() {
     if (comment.trim().length < 3) return;
     if (kind === "tb") {
       run(() => reviewTrialBalance(id, "reject", comment), () => setRejectOpen(false));
-    } else if (kind === "journal") {
-      run(() => reviewJournal(id, "reject", comment), () => setRejectOpen(false));
     } else {
-      run(() => reviewNote(id, "reject", comment), () => setRejectOpen(false));
+      run(() => reviewJournal(id, "reject", comment), () => setRejectOpen(false));
     }
   }
 

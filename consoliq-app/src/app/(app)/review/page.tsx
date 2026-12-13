@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ClipboardCheck, Inbox } from "lucide-react";
 import { db } from "@/db";
-import { aiNotes, entities, groupAccounts, journals, periods, trialBalances, user } from "@/db/schema";
+import { entities, journals, periods, trialBalances, user } from "@/db/schema";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -16,15 +16,14 @@ export default async function ReviewPage() {
   const current = await requirePage();
   const canTb = can(current.role, "tb.review");
   const canJr = can(current.role, "journal.review");
-  const canAi = can(current.role, "ai.review");
 
-  if (!canTb && !canJr && !canAi) {
+  if (!canTb && !canJr) {
     return (
       <>
         <PageHeader
           eyebrow="Close"
           title="Review & approve"
-          description="Approve submitted trial balances, journals, and AI notes."
+          description="Approve submitted trial balances and group journals."
         />
         <Card className="items-center gap-3 py-16 text-center">
           <Inbox className="size-8 text-muted-foreground" />
@@ -40,7 +39,7 @@ export default async function ReviewPage() {
   const submitter = alias(user, "submitter");
   const creator = alias(user, "creator");
 
-  const [pendingTbs, pendingJournals, pendingNotes] = await Promise.all([
+  const [pendingTbs, pendingJournals] = await Promise.all([
     canTb
       ? db
           .select({
@@ -85,33 +84,11 @@ export default async function ReviewPage() {
           .where(and(eq(journals.orgId, current.orgId), eq(journals.status, "submitted")))
           .orderBy(desc(journals.submittedAt))
       : Promise.resolve([]),
-    canAi
-      ? db
-          .select({
-            id: aiNotes.id,
-            content: aiNotes.content,
-            createdBy: aiNotes.createdBy,
-            createdAt: aiNotes.createdAt,
-            creatorName: creator.name,
-            accountCode: groupAccounts.code,
-            accountName: groupAccounts.name,
-            year: periods.year,
-            month: periods.month,
-            specialPeriod: periods.specialPeriod,
-            periodStatus: periods.status,
-          })
-          .from(aiNotes)
-          .innerJoin(periods, eq(periods.id, aiNotes.periodId))
-          .leftJoin(creator, eq(creator.id, aiNotes.createdBy))
-          .leftJoin(groupAccounts, eq(groupAccounts.id, aiNotes.groupAccountId))
-          .where(and(eq(aiNotes.orgId, current.orgId), eq(aiNotes.status, "submitted")))
-          .orderBy(desc(aiNotes.createdAt))
-      : Promise.resolve([]),
   ]);
 
   type QueueItem = {
     key: string;
-    kind: "tb" | "journal" | "ai_note";
+    kind: "tb" | "journal";
     kindLabel: string;
     title: string;
     detail: string;
@@ -163,26 +140,6 @@ export default async function ReviewPage() {
     });
   }
 
-  for (const n of pendingNotes) {
-    const own = n.createdBy === current.id;
-    const sodOk = canBypassSoD(current.role) || !own;
-    const periodOpen = n.periodStatus === "open";
-    const account = n.accountCode ? `${n.accountCode} · ${n.accountName}` : "Overall commentary";
-    items.push({
-      key: `ai-${n.id}`,
-      kind: "ai_note",
-      kindLabel: "AI note",
-      title: account,
-      detail: `${periodLabel({ year: n.year, month: n.month, specialPeriod: n.specialPeriod })} · ${n.content.slice(0, 80)}${n.content.length > 80 ? "…" : ""}`,
-      submitter: n.creatorName ?? "—",
-      when: n.createdAt,
-      href: "/ai-notes",
-      id: n.id,
-      canAct: sodOk && periodOpen,
-      blockedReason: !periodOpen ? "Period locked" : !sodOk ? "You generated this" : undefined,
-    });
-  }
-
   items.sort((a, b) => (b.when?.getTime() ?? 0) - (a.when?.getTime() ?? 0));
   const actionable = items.filter((i) => i.canAct).length;
 
@@ -191,7 +148,7 @@ export default async function ReviewPage() {
       <PageHeader
         eyebrow="Close"
         title="Review & approve"
-        description="Queue of submitted trial balances, group journals, and AI variance notes waiting for sign-off."
+        description="Queue of submitted trial balances and group journals waiting for sign-off."
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -199,7 +156,7 @@ export default async function ReviewPage() {
         <Summary label="You can act on" value={String(actionable)} />
         <Summary
           label="Your review rights"
-          value={[canTb && "TBs", canJr && "Journals", canAi && "AI notes"].filter(Boolean).join(" · ") || "—"}
+          value={[canTb && "TBs", canJr && "Journals"].filter(Boolean).join(" · ") || "—"}
         />
       </div>
 

@@ -65,7 +65,7 @@ const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
     label: "Review & approval",
     icon: "review",
     section: "Close process",
-    show: (c) => can(c.role, "tb.review") || can(c.role, "journal.review") || can(c.role, "ai.review"),
+    show: (c) => can(c.role, "tb.review") || can(c.role, "journal.review"),
   },
 
   // Output
@@ -80,13 +80,6 @@ const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
     href: "/reports",
     label: "Financial statements",
     icon: "reports",
-    section: "Output",
-    show: (c) => can(c.role, "reports.view"),
-  },
-  {
-    href: "/ai-notes",
-    label: "AI variance notes",
-    icon: "aiNotes",
     section: "Output",
     show: (c) => can(c.role, "reports.view"),
   },
