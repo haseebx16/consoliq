@@ -42,6 +42,7 @@ export async function GET(request: Request) {
         byEntity: Object.fromEntries(Object.entries(r.byEntity).map(([k, v]) => [k, v.toFixed(2)])),
         companyTotal: r.companyTotal.toFixed(2),
         intercompany: r.intercompany.toFixed(2),
+        nci: r.nci.toFixed(2),
         fxDifference: r.fxDifference.toFixed(2),
         otherAdjustments: r.otherAdjustments.toFixed(2),
         consolidated: r.consolidated.toFixed(2),

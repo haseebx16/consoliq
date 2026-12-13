@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import Decimal from "decimal.js";
 import { Download, FileBarChart2, Layers } from "lucide-react";
 import { NoPeriod } from "@/components/no-period";
@@ -10,9 +11,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
 import {
   getCashFlowStatement,
-  getLatestReport,
   getReconciliationMatrix,
   type CashFlowLine,
+  type ReconEntityCol,
   type ReconRow,
   type ReportAccount,
 } from "@/lib/reports";
@@ -21,7 +22,7 @@ import { requirePage } from "@/lib/session";
 
 const BS_TYPES = ["asset", "liability", "equity"] as const;
 const PL_TYPES = ["revenue", "expense"] as const;
-const TYPE_LABELS = {
+const TYPE_LABELS: Record<string, string> = {
   asset: "Assets",
   liability: "Liabilities",
   equity: "Equity",
@@ -36,15 +37,15 @@ function parseView(v: string | string[] | undefined): View {
   return "bs";
 }
 
-/** Statement presentation: assets as positive, liabilities/equity/revenue as credit-positive, expenses as positive costs. */
-function displayAmount(r: ReportAccount) {
-  if (r.type === "asset" || r.type === "expense") return r.amount;
-  return r.amount.neg();
-}
-
+/** Statement presentation: assets/expenses as debit-positive; liabilities/equity/revenue as credit-positive. */
 function displayRecon(type: ReportAccount["type"], amount: Decimal) {
   if (type === "asset" || type === "expense") return amount;
   return amount.neg();
+}
+
+function cellAmount(type: ReportAccount["type"], amount: Decimal, blankZero = true) {
+  if (blankZero && amount.isZero()) return "";
+  return formatAmount(displayRecon(type, amount));
 }
 
 export default async function ReportsPage({
@@ -56,12 +57,13 @@ export default async function ReportsPage({
   const params = await searchParams;
   const { periods, selected } = await resolvePeriod(current.orgId, params.period);
   const view = parseView(params.view);
+  const ccy = current.presentationCurrency;
 
   const header = (
     <PageHeader
-      eyebrow="Close"
-      title="Group reports"
-      description="Reconcile company figures to the group total — intercompany, FX, and adjustments are separate columns. Click any figure to drill down."
+      eyebrow="Output"
+      title="Financial statements"
+      description="Entity balances through eliminations, NCI, FX, and adjustments to the group total. Click any figure to drill down."
       actions={
         selected && (
           <>
@@ -81,6 +83,7 @@ export default async function ReportsPage({
       }
     />
   );
+
   if (!selected) {
     return (
       <>
@@ -90,26 +93,22 @@ export default async function ReportsPage({
     );
   }
 
-  const [report, matrix, cashFlow] = await Promise.all([
-    getLatestReport(current.orgId, selected.id, current.presentationCurrency),
-    view === "recon"
-      ? getReconciliationMatrix(current.orgId, selected.id, current.presentationCurrency)
-      : Promise.resolve(null),
+  const [matrix, cashFlow] = await Promise.all([
     view === "cf"
-      ? getCashFlowStatement(current.orgId, selected.id, current.presentationCurrency)
+      ? Promise.resolve(null)
+      : getReconciliationMatrix(current.orgId, selected.id, ccy),
+    view === "cf"
+      ? getCashFlowStatement(current.orgId, selected.id, ccy)
       : Promise.resolve(null),
   ]);
 
-  const hasRun = Boolean(report);
-  const runMeta = report?.run ?? matrix?.run ?? cashFlow?.run;
+  const runMeta = matrix?.run ?? cashFlow?.run;
 
   return (
     <>
       {header}
 
-      {!hasRun && view !== "recon" && view !== "cf" ? (
-        <EmptyRun periodId={selected.id} label={periodLabel(selected)} />
-      ) : !runMeta && (view === "recon" || view === "cf") ? (
+      {!runMeta ? (
         <EmptyRun periodId={selected.id} label={periodLabel(selected)} />
       ) : (
         <>
@@ -117,7 +116,7 @@ export default async function ReportsPage({
             <div className="flex flex-wrap items-center gap-2">
               <Tab href={`/reports?period=${selected.id}&view=bs`} active={view === "bs"} label="Financial position" />
               <Tab href={`/reports?period=${selected.id}&view=pl`} active={view === "pl"} label="Profit or loss" />
-              <Tab href={`/reports?period=${selected.id}&view=recon`} active={view === "recon"} label="Reconciliation" />
+              <Tab href={`/reports?period=${selected.id}&view=recon`} active={view === "recon"} label="Full reconciliation" />
               <Tab href={`/reports?period=${selected.id}&view=cf`} active={view === "cf"} label="Cash flow" />
             </div>
             {runMeta && (
@@ -129,41 +128,40 @@ export default async function ReportsPage({
             )}
           </div>
 
-          {view === "bs" && report && (
-            <Statement
+          {view === "bs" && matrix && (
+            <DetailedMatrix
               title="Consolidated statement of financial position"
-              currency={report.presentationCurrency}
               period={periodLabel(selected)}
-              sections={BS_TYPES.map((type) => ({
-                type,
-                label: TYPE_LABELS[type],
-                rows: report.accounts.filter((a) => a.type === type),
-              }))}
-              runId={report.run.id}
-              footer={bsFooter(report.accounts)}
-            />
-          )}
-          {view === "pl" && report && (
-            <Statement
-              title="Consolidated statement of profit or loss"
-              currency={report.presentationCurrency}
-              period={periodLabel(selected)}
-              sections={PL_TYPES.map((type) => ({
-                type,
-                label: TYPE_LABELS[type],
-                rows: report.accounts.filter((a) => a.type === type),
-              }))}
-              runId={report.run.id}
-              footer={plFooter(report.accounts)}
-            />
-          )}
-          {view === "recon" && matrix && (
-            <ReconTable
-              period={periodLabel(selected)}
-              currency={matrix.presentationCurrency}
+              currency={ccy}
               entities={matrix.entities}
               rows={matrix.rows}
               runId={matrix.run.id}
+              sectionTypes={[...BS_TYPES]}
+              footerMode="bs"
+            />
+          )}
+          {view === "pl" && matrix && (
+            <DetailedMatrix
+              title="Consolidated statement of profit or loss"
+              period={periodLabel(selected)}
+              currency={ccy}
+              entities={matrix.entities}
+              rows={matrix.rows}
+              runId={matrix.run.id}
+              sectionTypes={[...PL_TYPES]}
+              footerMode="pl"
+            />
+          )}
+          {view === "recon" && matrix && (
+            <DetailedMatrix
+              title="Consolidation reconciliation"
+              period={periodLabel(selected)}
+              currency={ccy}
+              entities={matrix.entities}
+              rows={matrix.rows}
+              runId={matrix.run.id}
+              sectionTypes={[...BS_TYPES, ...PL_TYPES]}
+              footerMode="none"
             />
           )}
           {view === "cf" && cashFlow && (
@@ -188,7 +186,7 @@ function EmptyRun({ periodId, label }: { periodId: string; label: string }) {
       </div>
       <p className="font-medium">No consolidation results yet</p>
       <p className="max-w-md text-sm text-muted-foreground">
-        Run consolidation for {label} first. Statements are built from that run.
+        Run consolidation for {label} first. The detailed worksheet is built from that run.
       </p>
       <Link href={`/consolidation?period=${periodId}`} className="text-sm font-medium text-primary hover:underline">
         Go to consolidation
@@ -210,171 +208,237 @@ function Tab({ href, active, label }: { href: string; active: boolean; label: st
   );
 }
 
-function Statement({
-  title,
-  currency,
-  period,
-  sections,
-  runId,
-  footer,
-}: {
-  title: string;
-  currency: string;
-  period: string;
-  sections: { type: string; label: string; rows: ReportAccount[] }[];
-  runId: string;
-  footer: { label: string; amount: Decimal }[];
-}) {
-  return (
-    <Card className="gap-0 overflow-hidden p-0">
-      <div className="border-b px-6 py-5">
-        <p className="text-xs font-semibold tracking-wider text-primary uppercase">{period}</p>
-        <h2 className="mt-1 text-xl font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Presented in {currency}. Click a line to drill down.</p>
-      </div>
-      {sections.map((section) => {
-        if (!section.rows.length) return null;
-        const subtotal = section.rows.reduce((s, r) => s.plus(displayAmount(r)), new Decimal(0));
-        return (
-          <div key={section.type}>
-            <div className="bg-muted/50 px-6 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-              {section.label}
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-24 ps-6">Code</TableHead>
-                  <TableHead>Caption</TableHead>
-                  <TableHead className="pe-6 text-right">{currency}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {section.rows.map((r) => {
-                  const amount = displayAmount(r);
-                  return (
-                    <TableRow key={r.accountId} className="group">
-                      <TableCell className="ps-6 font-mono text-xs">{r.code}</TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/reports/drilldown?run=${runId}&account=${r.accountId}`}
-                          className="font-medium group-hover:text-primary group-hover:underline"
-                        >
-                          {r.name}
-                        </Link>
-                        {r.category && <div className="text-xs text-muted-foreground">{r.category}</div>}
-                      </TableCell>
-                      <TableCell className="pe-6 text-right tabular-nums">
-                        <Link
-                          href={`/reports/drilldown?run=${runId}&account=${r.accountId}`}
-                          className="hover:text-primary hover:underline"
-                        >
-                          {formatAmount(amount)}
-                        </Link>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-                <TableRow className="bg-muted/30 font-medium">
-                  <TableCell colSpan={2} className="ps-6">
-                    Total {section.label.toLowerCase()}
-                  </TableCell>
-                  <TableCell className="pe-6 text-right tabular-nums">{formatAmount(subtotal)}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
-        );
-      })}
-      {footer.length > 0 && (
-        <div className="border-t bg-secondary/40 px-6 py-4">
-          {footer.map((f) => (
-            <div key={f.label} className="flex items-center justify-between py-1">
-              <span className="font-semibold">{f.label}</span>
-              <span className="text-lg font-semibold tabular-nums">{formatAmount(f.amount)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
-  );
+function sumCol(rows: ReconRow[], pick: (r: ReconRow) => Decimal, typeHint: ReportAccount["type"]) {
+  // Totals for BS assets use asset presentation; for mixed sections we sum display amounts per row type.
+  return rows.reduce((s, r) => s.plus(displayRecon(r.type, pick(r))), new Decimal(0));
 }
 
-function ReconTable({
+function DetailedMatrix({
+  title,
   period,
   currency,
   entities,
   rows,
   runId,
+  sectionTypes,
+  footerMode,
 }: {
+  title: string;
   period: string;
   currency: string;
-  entities: { id: string; code: string; name: string }[];
+  entities: ReconEntityCol[];
   rows: ReconRow[];
   runId: string;
+  sectionTypes: ReportAccount["type"][];
+  footerMode: "bs" | "pl" | "none";
 }) {
-  const activeEntities = entities.filter((e) => rows.some((r) => r.byEntity[e.id] && !r.byEntity[e.id]!.isZero()));
+  const scoped = rows.filter((r) => sectionTypes.includes(r.type));
+  const activeEntities = entities.filter((e) =>
+    scoped.some((r) => r.byEntity[e.id] && !r.byEntity[e.id]!.isZero()),
+  );
+
+  const adjCols = [
+    { key: "ic" as const, label: "IC eliminations", hint: "Intercompany", className: "bg-rose-50 dark:bg-rose-950/30" },
+    { key: "nci" as const, label: "NCI", hint: "Minority share", className: "bg-violet-50 dark:bg-violet-950/30" },
+    {
+      key: "fx" as const,
+      label: "Exchange diff.",
+      hint: "Translation (OCI)",
+      className: "bg-slate-100 dark:bg-slate-900/40",
+    },
+    {
+      key: "other" as const,
+      label: "Other adjustments",
+      hint: "Manual entries",
+      className: "bg-amber-50 dark:bg-amber-950/25",
+    },
+  ];
+
+  function adjValue(r: ReconRow, key: (typeof adjCols)[number]["key"]) {
+    if (key === "ic") return r.intercompany;
+    if (key === "nci") return r.nci;
+    if (key === "fx") return r.fxDifference;
+    return r.otherAdjustments;
+  }
 
   return (
     <Card className="gap-0 overflow-hidden p-0">
       <div className="border-b px-6 py-5">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">{period}</p>
-        <h2 className="mt-1 text-xl font-semibold">Consolidation reconciliation</h2>
+        <h2 className="mt-1 text-xl font-semibold">{title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Company figures → intercompany eliminations → FX difference → other adjustments → consolidated ({currency}).
+          Entity columns are translated to {currency}. Adjustments then bridge to the consolidated total.
         </p>
       </div>
+
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow>
-              <TableHead className="sticky start-0 z-10 min-w-48 bg-background ps-6">Account</TableHead>
+            <TableRow className="bg-primary/5 hover:bg-primary/5">
+              <TableHead className="sticky start-0 z-20 min-w-56 bg-primary/5 ps-4">Account</TableHead>
               {activeEntities.map((e) => (
                 <TableHead key={e.id} className="min-w-28 text-right" title={e.name}>
-                  {e.code}
+                  <div className="font-semibold">{e.code}</div>
+                  <div className="text-[10px] font-normal tracking-normal text-muted-foreground normal-case">
+                    {e.currency} → {currency}
+                  </div>
                 </TableHead>
               ))}
-              <TableHead className="min-w-28 text-right">Companies</TableHead>
-              <TableHead className="min-w-28 text-right">IC elim.</TableHead>
-              <TableHead className="min-w-28 text-right">FX diff.</TableHead>
-              <TableHead className="min-w-28 text-right">Other adj.</TableHead>
-              <TableHead className="min-w-32 pe-6 text-right font-semibold">Consolidated</TableHead>
+              {adjCols.map((c) => (
+                <TableHead key={c.key} className={`min-w-28 text-right ${c.className}`}>
+                  <div className="font-semibold">{c.label}</div>
+                  <div className="text-[10px] font-normal tracking-normal text-muted-foreground normal-case">
+                    {c.hint}
+                  </div>
+                </TableHead>
+              ))}
+              <TableHead className="min-w-32 pe-4 text-right font-semibold">
+                Consolidated
+                <div className="text-[10px] font-normal tracking-normal text-muted-foreground normal-case">
+                  {currency}
+                </div>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((r) => {
-              const href = `/reports/drilldown?run=${runId}&account=${r.accountId}`;
+            {sectionTypes.map((type) => {
+              const sectionRows = scoped.filter((r) => r.type === type).sort((a, b) => a.code.localeCompare(b.code));
+              if (!sectionRows.length) return null;
+
+              const totalEntity = (eid: string) =>
+                sectionRows.reduce((s, r) => s.plus(displayRecon(r.type, r.byEntity[eid] ?? new Decimal(0))), new Decimal(0));
+              const totalAdj = (key: (typeof adjCols)[number]["key"]) =>
+                sectionRows.reduce((s, r) => s.plus(displayRecon(r.type, adjValue(r, key))), new Decimal(0));
+              const totalConsol = sumCol(sectionRows, (r) => r.consolidated, type);
+
+              const colCount = 1 + activeEntities.length + adjCols.length + 1;
+
               return (
-                <TableRow key={r.accountId} className="group">
-                  <TableCell className="sticky start-0 z-10 bg-background ps-6">
-                    <Link href={href} className="font-medium group-hover:text-primary group-hover:underline">
-                      <span className="font-mono text-xs text-muted-foreground">{r.code}</span> {r.name}
-                    </Link>
-                  </TableCell>
-                  {activeEntities.map((e) => {
-                    const raw = r.byEntity[e.id] ?? new Decimal(0);
-                    const amt = displayRecon(r.type, raw);
+                <Fragment key={type}>
+                  <TableRow className="bg-muted/60 hover:bg-muted/60">
+                    <TableCell
+                      colSpan={colCount}
+                      className="sticky start-0 z-10 bg-muted/60 ps-4 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                    >
+                      {TYPE_LABELS[type]}
+                    </TableCell>
+                  </TableRow>
+                  {sectionRows.map((r) => {
+                    const href = `/reports/drilldown?run=${runId}&account=${r.accountId}`;
                     return (
-                      <TableCell key={e.id} className="text-right tabular-nums text-muted-foreground">
-                        {raw.isZero() ? "" : formatAmount(amt)}
-                      </TableCell>
+                      <TableRow key={r.accountId} className="group">
+                        <TableCell className="sticky start-0 z-10 bg-background ps-4">
+                          <Link href={href} className="group-hover:text-primary group-hover:underline">
+                            <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
+                            <span className="ms-1.5 font-medium">{r.name}</span>
+                          </Link>
+                        </TableCell>
+                        {activeEntities.map((e) => {
+                          const raw = r.byEntity[e.id] ?? new Decimal(0);
+                          return (
+                            <TableCell key={e.id} className="text-right tabular-nums text-sm text-muted-foreground">
+                              {cellAmount(r.type, raw)}
+                            </TableCell>
+                          );
+                        })}
+                        {adjCols.map((c) => {
+                          const raw = adjValue(r, c.key);
+                          return (
+                            <TableCell
+                              key={c.key}
+                              className={`text-right tabular-nums text-sm ${c.className}`}
+                            >
+                              {cellAmount(r.type, raw)}
+                            </TableCell>
+                          );
+                        })}
+                        <TableCell className="pe-4 text-right font-medium tabular-nums text-sm">
+                          <Link href={href} className="hover:text-primary hover:underline">
+                            {formatAmount(displayRecon(r.type, r.consolidated))}
+                          </Link>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                  <TableCell className="text-right tabular-nums">{formatAmount(displayRecon(r.type, r.companyTotal))}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatAmount(displayRecon(r.type, r.intercompany))}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatAmount(displayRecon(r.type, r.fxDifference))}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatAmount(displayRecon(r.type, r.otherAdjustments))}</TableCell>
-                  <TableCell className="pe-6 text-right font-medium tabular-nums">
-                    <Link href={href} className="hover:text-primary hover:underline">
-                      {formatAmount(displayRecon(r.type, r.consolidated))}
-                    </Link>
-                  </TableCell>
-                </TableRow>
+                  <TableRow className="bg-muted/40 font-semibold hover:bg-muted/40">
+                    <TableCell className="sticky start-0 z-10 bg-muted/40 ps-4">
+                      Total {TYPE_LABELS[type].toLowerCase()}
+                    </TableCell>
+                    {activeEntities.map((e) => (
+                      <TableCell key={e.id} className="text-right tabular-nums text-sm">
+                        {formatAmount(totalEntity(e.id))}
+                      </TableCell>
+                    ))}
+                    {adjCols.map((c) => (
+                      <TableCell key={c.key} className={`text-right tabular-nums text-sm ${c.className}`}>
+                        {formatAmount(totalAdj(c.key))}
+                      </TableCell>
+                    ))}
+                    <TableCell className="pe-4 text-right tabular-nums text-sm">{formatAmount(totalConsol)}</TableCell>
+                  </TableRow>
+                </Fragment>
               );
             })}
           </TableBody>
         </Table>
       </div>
+
+      {footerMode === "bs" && (
+        <MatrixFooter
+          lines={[
+            {
+              label: "Total assets",
+              amount: sumCol(
+                scoped.filter((r) => r.type === "asset"),
+                (r) => r.consolidated,
+                "asset",
+              ),
+            },
+            {
+              label: "Total liabilities and equity",
+              amount: sumCol(
+                scoped.filter((r) => r.type === "liability" || r.type === "equity"),
+                (r) => r.consolidated,
+                "liability",
+              ),
+            },
+          ]}
+        />
+      )}
+      {footerMode === "pl" && (
+        <MatrixFooter
+          lines={[
+            {
+              label: "Profit / (loss) for the period",
+              amount: sumCol(
+                scoped.filter((r) => r.type === "revenue"),
+                (r) => r.consolidated,
+                "revenue",
+              ).minus(
+                sumCol(
+                  scoped.filter((r) => r.type === "expense"),
+                  (r) => r.consolidated,
+                  "expense",
+                ),
+              ),
+            },
+          ]}
+        />
+      )}
     </Card>
+  );
+}
+
+function MatrixFooter({ lines }: { lines: { label: string; amount: Decimal }[] }) {
+  return (
+    <div className="border-t bg-secondary/40 px-6 py-4">
+      {lines.map((f) => (
+        <div key={f.label} className="flex items-center justify-between py-1">
+          <span className="font-semibold">{f.label}</span>
+          <span className="text-lg font-semibold tabular-nums">{formatAmount(f.amount)}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -403,7 +467,8 @@ function CashFlowTable({
         <h2 className="mt-1 text-xl font-semibold">Consolidated statement of cash flows (indirect)</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Presented in {currency}. Built from period-on-period movement of classified accounts.
-          {priorMissing && " Prior period not consolidated — opening cash and working-capital movements may be incomplete."}
+          {priorMissing &&
+            " Prior period not consolidated — opening cash and working-capital movements may be incomplete."}
         </p>
       </div>
       {sections.map((sec) => {
@@ -429,22 +494,4 @@ function CashFlowTable({
       })}
     </Card>
   );
-}
-
-function bsFooter(accounts: ReportAccount[]) {
-  const assets = accounts.filter((a) => a.type === "asset").reduce((s, a) => s.plus(a.amount), new Decimal(0));
-  const liabilities = accounts
-    .filter((a) => a.type === "liability")
-    .reduce((s, a) => s.plus(a.amount.neg()), new Decimal(0));
-  const equity = accounts.filter((a) => a.type === "equity").reduce((s, a) => s.plus(a.amount.neg()), new Decimal(0));
-  return [
-    { label: "Total assets", amount: assets },
-    { label: "Total liabilities and equity", amount: liabilities.plus(equity) },
-  ];
-}
-
-function plFooter(accounts: ReportAccount[]) {
-  const revenue = accounts.filter((a) => a.type === "revenue").reduce((s, a) => s.plus(a.amount.neg()), new Decimal(0));
-  const expense = accounts.filter((a) => a.type === "expense").reduce((s, a) => s.plus(a.amount), new Decimal(0));
-  return [{ label: "Profit / (loss) for the period", amount: revenue.minus(expense) }];
 }

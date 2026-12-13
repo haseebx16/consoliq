@@ -226,7 +226,12 @@ export const STAGE_LABELS: Record<string, string> = {
   local: "Local",
 };
 
-export type ReconEntityCol = { id: string; code: string; name: string };
+export type ReconEntityCol = {
+  id: string;
+  code: string;
+  name: string;
+  currency: string;
+};
 
 export type ReconRow = {
   accountId: string;
@@ -238,6 +243,7 @@ export type ReconRow = {
   byEntity: Record<string, Decimal>;
   companyTotal: Decimal;
   intercompany: Decimal;
+  nci: Decimal;
   fxDifference: Decimal;
   otherAdjustments: Decimal;
   consolidated: Decimal;
@@ -265,9 +271,14 @@ export async function getReconciliationMatrix(
   if (!run) return null;
 
   const entityRows = await db
-    .select({ id: entities.id, code: entities.code, name: entities.name })
+    .select({
+      id: entities.id,
+      code: entities.code,
+      name: entities.name,
+      currency: entities.functionalCurrency,
+    })
     .from(entities)
-    .where(eq(entities.orgId, orgId))
+    .where(and(eq(entities.orgId, orgId), eq(entities.active, true)))
     .orderBy(asc(entities.code));
 
   const lines = await db
@@ -298,6 +309,7 @@ export async function getReconciliationMatrix(
         byEntity: {},
         companyTotal: new Decimal(0),
         intercompany: new Decimal(0),
+        nci: new Decimal(0),
         fxDifference: new Decimal(0),
         otherAdjustments: new Decimal(0),
         consolidated: new Decimal(0),
@@ -313,10 +325,12 @@ export async function getReconciliationMatrix(
       }
     } else if (l.stage === "intercompany_elimination" || l.stage === "investment_elimination") {
       row.intercompany = row.intercompany.plus(amt);
+    } else if (l.stage === "minority_interest") {
+      row.nci = row.nci.plus(amt);
     } else if (l.stage === "translation_difference") {
       row.fxDifference = row.fxDifference.plus(amt);
     } else {
-      // adjustment + minority_interest + anything else
+      // adjustment + anything else
       row.otherAdjustments = row.otherAdjustments.plus(amt);
     }
   }
