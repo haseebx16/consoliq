@@ -16,9 +16,10 @@ import {
   trialBalances,
 } from "@/db/schema";
 import { describeAudit } from "@/lib/audit-labels";
-import { formatDateTime, formatPct, periodLabel } from "@/lib/format";
+import { formatAmount, formatDateTime, formatPct, periodLabel } from "@/lib/format";
+import { getGroupCloseSummary } from "@/lib/group-close";
 import { buildGroupTree, flattenTree } from "@/lib/group";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
 import { getLatestReport } from "@/lib/reports";
 import { requirePage } from "@/lib/session";
 
@@ -43,7 +44,9 @@ export default async function DashboardPage({
   const tree = flattenTree(buildGroupTree(entityRows));
   const currencies = [...new Set(entityRows.map((e) => e.functionalCurrency))];
 
-  const [tbStatusRows, report, entityContribution] = await Promise.all([
+  const showCloseKpis = period && can(current.role, "reports.view");
+
+  const [tbStatusRows, report, entityContribution, closeSummary] = await Promise.all([
     period
       ? db
           .select({
@@ -57,6 +60,9 @@ export default async function DashboardPage({
       : Promise.resolve([] as { status: string; n: number }[]),
     period ? getLatestReport(orgId, period.id, ccy) : Promise.resolve(null),
     period ? entityContributionBars(orgId, period.id) : Promise.resolve([] as { label: string; value: number }[]),
+    showCloseKpis
+      ? getGroupCloseSummary(orgId, period.id, ccy, period.status === "locked")
+      : Promise.resolve(null),
   ]);
 
   const ownershipSlices = tree.map((e) => ({
@@ -119,6 +125,27 @@ export default async function DashboardPage({
       {denied && (
         <div className="mb-6 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
           Your role does not have access to that page.
+        </div>
+      )}
+
+      {closeSummary && period && (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <CloseKpi
+            label="Consolidated revenue"
+            value={formatAmount(closeSummary.kpis.revenue)}
+            hint={`${ccy} · external after eliminations`}
+          />
+          <CloseKpi
+            label="Net profit (owners)"
+            value={formatAmount(closeSummary.kpis.netProfit)}
+            hint="After NCI and adjustments"
+          />
+          <CloseKpi label="Total assets" value={formatAmount(closeSummary.kpis.totalAssets)} hint={ccy} />
+          <CloseKpi
+            label="Non-controlling interest"
+            value={formatAmount(closeSummary.kpis.nci)}
+            hint={closeSummary.kpis.nci.isZero() ? "No NCI balances" : "Equity + profit share"}
+          />
         </div>
       )}
 
@@ -321,6 +348,20 @@ async function entityContributionBars(orgId: string, periodId: string) {
       hint: undefined as string | undefined,
     }))
     .filter((r) => r.value > 0);
+}
+
+function CloseKpi({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">{value}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </CardContent>
+    </Card>
+  );
 }
 
 function Stat({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: string; value: number | string; hint: string }) {

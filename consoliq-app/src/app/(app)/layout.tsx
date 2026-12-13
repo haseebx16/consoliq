@@ -5,13 +5,6 @@ import { AppSidebar, type NavItem } from "@/components/app-sidebar";
 const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
   // Overview
   { href: "/dashboard", label: "Home", icon: "dashboard", section: "Overview", show: () => true },
-  {
-    href: "/close",
-    label: "Close dashboard",
-    icon: "close",
-    section: "Overview",
-    show: (c) => can(c.role, "reports.view"),
-  },
 
   // Setup & data
   {

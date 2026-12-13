@@ -17,7 +17,6 @@ import {
   NotebookPen,
   Plug,
   ScrollText,
-  Target,
   Users,
   Workflow,
   type LucideIcon,
@@ -29,7 +28,6 @@ import type { Role } from "@/db/schema";
 
 const ICONS = {
   dashboard: LayoutDashboard,
-  close: Target,
   entities: Building2,
   periods: CalendarRange,
   accounts: BookOpen,
