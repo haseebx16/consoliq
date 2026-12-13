@@ -49,7 +49,6 @@ type EntityValues = {
   functionalCurrency: string;
   parentId: string | null;
   ownershipPct: string;
-  method: "full" | "proportional" | "equity";
   acquisitionEquity: string | null;
   active: boolean;
 };
@@ -208,28 +207,21 @@ export function EntityDialog({
 
             {!isParentEntity && (
               <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="ownershipPct">Ownership %</Label>
-                    <Input
-                      id="ownershipPct"
-                      name="ownershipPct"
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
-                      max="100"
-                      defaultValue={entity?.ownershipPct ? Number(entity.ownershipPct) : 100}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="method">Consolidation method</Label>
-                    <NativeSelect id="method" name="method" defaultValue={entity?.method ?? "full"}>
-                      <option value="full">Full (subsidiary)</option>
-                      <option value="proportional">Proportional (joint operation)</option>
-                      <option value="equity">Equity (associate / JV)</option>
-                    </NativeSelect>
-                  </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ownershipPct">Ownership %</Label>
+                  <Input
+                    id="ownershipPct"
+                    name="ownershipPct"
+                    type="number"
+                    step="0.0001"
+                    min="0.0001"
+                    max="100"
+                    defaultValue={entity?.ownershipPct ? Number(entity.ownershipPct) : 100}
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Below 100% creates non-controlling interest (NCI) for the outside owners.
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="acquisitionEquity">Net assets at acquisition (presentation currency, optional)</Label>
@@ -243,12 +235,7 @@ export function EntityDialog({
                 </div>
               </>
             )}
-            {isParentEntity && (
-              <>
-                <input type="hidden" name="ownershipPct" value="100" />
-                <input type="hidden" name="method" value="full" />
-              </>
-            )}
+            {isParentEntity && <input type="hidden" name="ownershipPct" value="100" />}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel

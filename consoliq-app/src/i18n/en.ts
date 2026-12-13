@@ -202,7 +202,7 @@ export const en = {
     adminEyebrow: "Administration",
     entitiesTitle: "Group structure",
     entitiesDesc:
-      "Edit the consolidation group, parent company, intermediate holdings, and subsidiaries — ownership and consolidation method for each.",
+      "Edit the consolidation group, parent company, intermediate holdings, and subsidiaries — ownership % for each.",
     tbTitle: "Trial balances",
     tbDesc:
       "Review each entity's trial balance after import from the Data pipeline. Fix mappings, submit for approval, then consolidate.",

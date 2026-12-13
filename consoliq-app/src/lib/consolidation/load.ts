@@ -67,7 +67,7 @@ export async function loadAndConsolidate(
     code: e.code,
     parentId: e.parentId,
     functionalCurrency: e.functionalCurrency,
-    method: e.method,
+    method: "full",
     ownershipPct: new Decimal(e.ownershipPct),
     effectivePct: e.effectivePct,
     acquisitionEquity: e.acquisitionEquity === null ? null : new Decimal(e.acquisitionEquity),

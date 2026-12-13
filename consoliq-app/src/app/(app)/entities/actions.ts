@@ -69,7 +69,6 @@ const entitySchema = z.object({
     .number()
     .gt(0, "Ownership must be above 0%")
     .max(100, "Ownership cannot exceed 100%"),
-  method: z.enum(["full", "proportional", "equity"]),
   acquisitionEquity: z
     .string()
     .trim()
@@ -104,7 +103,7 @@ export async function saveEntity(formData: FormData): Promise<ActionResult> {
       functionalCurrency: input.functionalCurrency,
       parentId: input.parentId,
       ownershipPct: input.parentId ? input.ownershipPct.toString() : "100",
-      method: input.parentId ? input.method : ("full" as const),
+      method: "full" as const,
       acquisitionEquity: input.parentId ? input.acquisitionEquity : null,
     };
 

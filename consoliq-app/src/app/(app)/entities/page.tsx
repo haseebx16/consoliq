@@ -12,8 +12,6 @@ import { canAccessEntity, requirePage } from "@/lib/session";
 import { getT } from "@/i18n/get-locale";
 import { EntityActions, EntityDialog, OrgSettingsDialog, type EntityOption } from "./entity-dialog";
 
-const METHOD_LABELS = { full: "Full", proportional: "Proportional", equity: "Equity" } as const;
-
 export default async function EntitiesPage() {
   const current = await requirePage();
   const { t } = await getT();
@@ -50,7 +48,6 @@ export default async function EntitiesPage() {
               <TableHead className="text-right">Direct %</TableHead>
               <TableHead className="text-right">Effective %</TableHead>
               <TableHead className="text-right">Minority %</TableHead>
-              <TableHead>Method</TableHead>
               <TableHead>Status</TableHead>
               {canManage && <TableHead className="w-0" />}
             </TableRow>
@@ -58,7 +55,7 @@ export default async function EntitiesPage() {
           <TableBody>
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   {canManage
                     ? "No entities yet. Start by adding the group parent company."
                     : "No entities are visible to you yet."}
@@ -86,7 +83,6 @@ export default async function EntitiesPage() {
                 <TableCell className="text-right tabular-nums">
                   {e.depth === 0 ? "—" : formatPct(e.effectivePct.neg().plus(100))}
                 </TableCell>
-                <TableCell>{e.depth === 0 ? "—" : METHOD_LABELS[e.method]}</TableCell>
                 <TableCell>
                   <Badge variant={e.active ? "secondary" : "outline"}>{e.active ? "Active" : "Inactive"}</Badge>
                 </TableCell>
@@ -101,7 +97,6 @@ export default async function EntitiesPage() {
                         functionalCurrency: e.functionalCurrency,
                         parentId: e.parentId,
                         ownershipPct: e.ownershipPct,
-                        method: e.method,
                         acquisitionEquity: e.acquisitionEquity,
                         active: e.active,
                       }}
