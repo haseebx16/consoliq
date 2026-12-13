@@ -9,7 +9,10 @@ export function proxy(request: NextRequest) {
 
   const hasSession =
     request.cookies.has("better-auth.session_token") || request.cookies.has("__Secure-better-auth.session_token");
-  if (!hasSession) return NextResponse.redirect(new URL("/login", request.url));
+  if (!hasSession) {
+    // /login itself redirects to /setup when the org DB is empty.
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
 
   return NextResponse.next();
 }

@@ -14,17 +14,27 @@ const setupSchema = z.object({
   password: z.string().min(10, "Password must be at least 10 characters"),
 });
 
-let setupCache: { value: boolean; at: number } | null = null;
+let setupCache: { value: boolean; at: number; dbKey: string } | null = null;
+
+function dbKey() {
+  // Bust the cache when DATABASE_URL / DIRECT_URL change (e.g. new Supabase project).
+  return process.env.DIRECT_URL || process.env.DATABASE_URL || "";
+}
 
 export async function isSetupComplete() {
-  if (setupCache && Date.now() - setupCache.at < 60_000) return setupCache.value;
+  const key = dbKey();
+  if (setupCache && setupCache.dbKey === key && Date.now() - setupCache.at < 60_000) {
+    return setupCache.value;
+  }
   try {
     const [org] = await db.select({ id: organizations.id }).from(organizations).limit(1);
-    setupCache = { value: Boolean(org), at: Date.now() };
+    setupCache = { value: Boolean(org), at: Date.now(), dbKey: key };
     return setupCache.value;
-  } catch {
-    // Don't block login if the pooler is briefly saturated.
-    return setupCache?.value ?? true;
+  } catch (err) {
+    console.error("isSetupComplete failed", err);
+    // Empty / unreachable DB → send people to setup, not login.
+    if (setupCache && setupCache.dbKey === key) return setupCache.value;
+    return false;
   }
 }
 
@@ -46,5 +56,6 @@ export async function completeSetup(formData: FormData): Promise<ActionResult> {
         tx,
       );
     });
+    setupCache = { value: true, at: Date.now(), dbKey: dbKey() };
   });
 }
