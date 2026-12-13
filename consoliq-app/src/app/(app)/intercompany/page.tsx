@@ -159,7 +159,7 @@ export default async function IntercompanyPage({
                     </TableCell>
                     <TableCell>
                       {p.matched ? (
-                        <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">Matched</Badge>
+                        <Badge className="bg-primary text-primary-foreground hover:bg-primary">Matched</Badge>
                       ) : (
                         <Badge variant="outline" className="border-amber-400 text-amber-800">
                           Break

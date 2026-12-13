@@ -50,7 +50,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     { header: "Status", key: "status", width: 12 },
   ];
   ws.getRow(1).font = { bold: true };
-  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F6E56" } };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1463C4" } };
   ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
 
   const docDate = row.journal.reviewedAt ?? row.journal.createdAt;

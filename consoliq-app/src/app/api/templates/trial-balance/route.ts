@@ -15,7 +15,7 @@ export async function GET() {
     { header: "Partner entity code", key: "partner", width: 22 },
   ];
   ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F6E56" } };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1463C4" } };
   ws.views = [{ state: "frozen", ySplit: 1 }];
 
   const notes = wb.addWorksheet("Instructions");

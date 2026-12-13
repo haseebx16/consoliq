@@ -18,7 +18,7 @@ import { requirePage } from "@/lib/session";
 
 function methodBadge(method: IngestMethod) {
   if (method === "push") return <Badge className="bg-sky-600/90 hover:bg-sky-600/90">Push</Badge>;
-  if (method === "file") return <Badge className="bg-emerald-700/90 hover:bg-emerald-700/90">File</Badge>;
+  if (method === "file") return <Badge className="bg-primary hover:bg-primary">File</Badge>;
   return <Badge variant="secondary">Awaiting</Badge>;
 }
 
@@ -328,7 +328,7 @@ function PipelineRow({ entity }: { entity: PipelineEntity }) {
               className={cn(
                 "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium",
                 s.done
-                  ? "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300"
+                  ? "bg-primary/15 text-primary dark:text-primary"
                   : "bg-muted text-muted-foreground",
               )}
             >

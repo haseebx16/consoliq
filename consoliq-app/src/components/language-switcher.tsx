@@ -12,7 +12,7 @@ export function LanguageSwitcher({ inverted = false }: { inverted?: boolean }) {
   return (
     <div
       className={cn(
-        "flex rounded-lg border p-0.5 text-xs font-medium",
+        "flex rounded-xl border p-1 text-sm font-medium",
         inverted ? "border-sidebar-border" : "border-border",
       )}
       title="Language"
@@ -24,7 +24,7 @@ export function LanguageSwitcher({ inverted = false }: { inverted?: boolean }) {
           disabled={pending}
           onClick={() => start(() => setLocale(code))}
           className={cn(
-            "rounded-md px-2 py-1 transition-colors",
+            "rounded-lg px-3.5 py-1.5 transition-colors",
             locale === code
               ? inverted
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"

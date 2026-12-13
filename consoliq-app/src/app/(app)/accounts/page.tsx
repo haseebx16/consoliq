@@ -247,7 +247,7 @@ export default async function AccountsPage({
                     </TableCell>
                     <TableCell>
                       {n > 0 ? (
-                        <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">Mapped</Badge>
+                        <Badge className="bg-primary text-primary-foreground hover:bg-primary">Mapped</Badge>
                       ) : (
                         <Badge variant="outline" className="text-muted-foreground">
                           Unused

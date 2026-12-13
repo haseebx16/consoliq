@@ -47,7 +47,7 @@ export function MappingRowControls({
       </TableCell>
       <TableCell>
         {mapped ? (
-          <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">Mapped</Badge>
+          <Badge className="bg-primary text-primary-foreground hover:bg-primary">Mapped</Badge>
         ) : (
           <Badge variant="outline" className="border-amber-400 text-amber-700">
             Unmapped

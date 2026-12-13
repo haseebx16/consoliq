@@ -18,7 +18,7 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 function pctClass(pct: number) {
-  if (pct >= 90) return "text-emerald-600";
+  if (pct >= 90) return "text-primary";
   if (pct >= 70) return "text-sky-600";
   return "text-amber-600";
 }

@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     ws.addRow(headers);
     ws.getRow(1).font = { bold: true, size: 14 };
     ws.getRow(4).font = { bold: true, color: { argb: "FFFFFFFF" } };
-    ws.getRow(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F6E56" } };
+    ws.getRow(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1463C4" } };
 
     for (const r of matrix.rows) {
       const disp = (v: Decimal) => {
@@ -118,7 +118,7 @@ function writeSheet(
   ws.getRow(1).font = { bold: true, size: 14 };
   ws.getRow(2).font = { italic: true, color: { argb: "FF666666" } };
   ws.getRow(4).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  ws.getRow(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F6E56" } };
+  ws.getRow(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1463C4" } };
 
   const order = isBs
     ? (["asset", "liability", "equity"] as const)
