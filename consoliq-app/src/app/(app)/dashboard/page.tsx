@@ -20,9 +20,11 @@ import { describeAudit } from "@/lib/audit-labels";
 import { formatAmount, formatDateTime, formatPct, periodLabel } from "@/lib/format";
 import { buildGroupTree, flattenTree } from "@/lib/group";
 import { can } from "@/lib/permissions";
+import { getOnboardingState } from "@/lib/onboarding";
 import { getLatestReport } from "@/lib/reports";
 import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
+import { Onboarding } from "./onboarding";
 
 export default async function DashboardPage({
   searchParams,
@@ -35,11 +37,12 @@ export default async function DashboardPage({
   const orgId = current.orgId;
   const ccy = current.presentationCurrency;
 
-  const [entityRows, [userCount], periodRows, activity] = await Promise.all([
+  const [entityRows, [userCount], periodRows, activity, onboarding] = await Promise.all([
     db.select().from(entities).where(and(eq(entities.orgId, orgId), eq(entities.active, true))),
     db.select({ n: count() }).from(memberships).where(and(eq(memberships.orgId, orgId), eq(memberships.active, true))),
     db.select().from(periods).where(eq(periods.orgId, orgId)).orderBy(desc(periods.year), desc(periods.month)),
     db.select().from(auditLog).where(eq(auditLog.orgId, orgId)).orderBy(desc(auditLog.id)).limit(8),
+    getOnboardingState(orgId, ccy),
   ]);
 
   const period = periodRows.find((p) => p.status === "open") ?? periodRows[0] ?? null;
@@ -127,6 +130,26 @@ export default async function DashboardPage({
     }))
     .filter((s) => s.value > 0);
 
+  if (onboarding.mode === "full") {
+    return (
+      <>
+        <div className="mb-8">
+          <p className="mb-1.5 text-xs font-semibold tracking-wider text-primary uppercase">{current.orgName}</p>
+          <h1 className="text-3xl font-semibold tracking-tight">{t("dashboard.hello", { name: current.name.split(" ")[0] ?? "" })}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t("dashboard.signedInAs")} <span className="font-medium text-foreground">{t(`roles.${current.role}`)}</span>.
+          </p>
+        </div>
+        {denied && (
+          <div className="mb-6 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+            {t("dashboard.denied")}
+          </div>
+        )}
+        <Onboarding state={onboarding} />
+      </>
+    );
+  }
+
   return (
     <>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -150,6 +173,8 @@ export default async function DashboardPage({
           {t("dashboard.denied")}
         </div>
       )}
+
+      <Onboarding state={onboarding} />
 
       {closeKpis && period && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
