@@ -130,22 +130,40 @@ export default async function DashboardPage({
 
       {closeSummary && period && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <CloseKpi
-            label="Consolidated revenue"
-            value={formatAmount(closeSummary.kpis.revenue)}
-            hint={`${ccy} · external after eliminations`}
-          />
-          <CloseKpi
-            label="Net profit (owners)"
-            value={formatAmount(closeSummary.kpis.netProfit)}
-            hint="After NCI and adjustments"
-          />
-          <CloseKpi label="Total assets" value={formatAmount(closeSummary.kpis.totalAssets)} hint={ccy} />
-          <CloseKpi
-            label="Non-controlling interest"
-            value={formatAmount(closeSummary.kpis.nci)}
-            hint={closeSummary.kpis.nci.isZero() ? "No NCI balances" : "Equity + profit share"}
-          />
+          {(
+            [
+              {
+                label: "Consolidated revenue",
+                value: formatAmount(closeSummary.kpis.revenue),
+                hint: `${ccy} · external after eliminations`,
+              },
+              {
+                label: "Net profit (owners)",
+                value: formatAmount(closeSummary.kpis.netProfit),
+                hint: "After NCI and adjustments",
+              },
+              {
+                label: "Total assets",
+                value: formatAmount(closeSummary.kpis.totalAssets),
+                hint: ccy,
+              },
+              {
+                label: "Non-controlling interest",
+                value: formatAmount(closeSummary.kpis.nci),
+                hint: closeSummary.kpis.nci.isZero() ? "No NCI balances" : "Equity + profit share",
+              },
+            ] as const
+          ).map((kpi) => (
+            <Card key={kpi.label}>
+              <CardHeader className="pb-2">
+                <CardDescription>{kpi.label}</CardDescription>
+                <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">{kpi.value}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">{kpi.hint}</p>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
 
@@ -348,20 +366,6 @@ async function entityContributionBars(orgId: string, periodId: string) {
       hint: undefined as string | undefined,
     }))
     .filter((r) => r.value > 0);
-}
-
-function CloseKpi({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">{value}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      </CardContent>
-    </Card>
-  );
 }
 
 function Stat({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: string; value: number | string; hint: string }) {
