@@ -16,7 +16,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { OnboardingState, OnboardingStepId } from "@/lib/onboarding";
@@ -207,12 +207,13 @@ function StepList({ state, compact = false }: { state: OnboardingState; compact?
                 {!compact && <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>}
                 {!step.done && (
                   <div className="mt-2.5">
-                    <Button size="sm" variant={isNext ? "default" : "outline"} asChild>
-                      <Link href={step.href}>
-                        {isNext ? "Continue" : "Open"}
-                        <ArrowRight className="size-3.5" />
-                      </Link>
-                    </Button>
+                    <Link
+                      href={step.href}
+                      className={cn(buttonVariants({ size: "sm", variant: isNext ? "default" : "outline" }))}
+                    >
+                      {isNext ? "Continue" : "Open"}
+                      <ArrowRight className="size-3.5" />
+                    </Link>
                   </div>
                 )}
               </div>
