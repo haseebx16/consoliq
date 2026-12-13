@@ -58,6 +58,8 @@ export default async function DataPipelinePage({
   const data = await getDataPipeline(current.orgId, selected);
   const canUploadNow = canUpload && periodOpen;
   const loadedCount = data.entities.filter((e) => e.tbId).length;
+  const unmappedTotal = data.entities.reduce((s, e) => s + e.unmapped, 0);
+  const entitiesWithGaps = data.entities.filter((e) => e.unmapped > 0);
 
   return (
     <>
@@ -98,6 +100,28 @@ export default async function DataPipelinePage({
         }
       />
 
+      {unmappedTotal > 0 && (
+        <Card className="mb-6 border-amber-300 bg-amber-50/80 dark:border-amber-800 dark:bg-amber-950/30">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div>
+              <p className="font-medium text-amber-950 dark:text-amber-100">
+                {unmappedTotal} local account{unmappedTotal === 1 ? "" : "s"} could not be auto-mapped
+              </p>
+              <p className="text-sm text-amber-900/80 dark:text-amber-200/80">
+                {entitiesWithGaps.map((e) => `${e.code} (${e.unmapped})`).join(" · ")}. Fix them in Account
+                mapping before consolidating.
+              </p>
+            </div>
+            <Link
+              href={`/accounts?period=${selected.id}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-sm font-medium text-amber-50 hover:bg-amber-800 dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+            >
+              Open Account mapping <ArrowRight className="size-3.5" />
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Connected sources */}
       <section className="mb-8">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -120,6 +144,7 @@ export default async function DataPipelinePage({
                 <TableHead>Method</TableHead>
                 <TableHead>Details</TableHead>
                 <TableHead>Schedule</TableHead>
+                <TableHead>Mapping</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-0" />
               </TableRow>
@@ -127,7 +152,7 @@ export default async function DataPipelinePage({
             <TableBody>
               {data.entities.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                     No entities yet.{" "}
                     <Link href="/entities" className="text-primary hover:underline">
                       Set up group structure
@@ -154,6 +179,17 @@ export default async function DataPipelinePage({
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {e.source === "push" ? "On demand from middleware" : "Manual once per close"}
+                  </TableCell>
+                  <TableCell>
+                    {!e.tbId ? (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    ) : e.unmapped > 0 ? (
+                      <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">
+                        {e.unmapped} unmapped
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">{e.mapped} mapped</Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col gap-1">

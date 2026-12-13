@@ -7,6 +7,7 @@ import { writeAudit } from "@/lib/audit";
 import { UserError } from "@/lib/action";
 import { periodLabel } from "@/lib/format";
 import { assertPeriodOpen } from "@/lib/periods";
+import { autoMapTrialBalanceAccounts } from "@/lib/auto-map";
 import { toMoneyString } from "@/lib/money";
 
 export type IngestLine = {
@@ -197,5 +198,26 @@ export async function ingestTrialBalance(opts: {
     return tb.id;
   });
 
-  return { tbId, entityCode: entity.code, lines: lines.length, totalDebit: totalDr.toFixed(2), totalCredit: totalCr.toFixed(2) };
+  const mapResult = await autoMapTrialBalanceAccounts({
+    orgId: actor.orgId,
+    tbId,
+    actor: {
+      id: actor.id,
+      email: actor.email,
+      role: actor.role,
+      orgId: actor.orgId,
+    },
+    entityCode: entity.code,
+  });
+
+  return {
+    tbId,
+    entityCode: entity.code,
+    lines: lines.length,
+    totalDebit: totalDr.toFixed(2),
+    totalCredit: totalCr.toFixed(2),
+    mapped: mapResult.mapped,
+    unmapped: mapResult.unmapped,
+    unmappedCodes: mapResult.unmappedAccounts.slice(0, 8).map((a) => a.code),
+  };
 }

@@ -20,6 +20,7 @@ import {
   requireAction,
   type CurrentUser,
 } from "@/lib/session";
+import { autoMapTrialBalanceAccounts } from "@/lib/auto-map";
 import { parseSpreadsheet } from "@/lib/spreadsheet";
 
 /** Preparers upload; controllers map — both may edit draft TB lines in-product. */
@@ -71,7 +72,15 @@ function columnIndex(formData: FormData, key: TbColumnKey): number | null {
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
-export async function importTrialBalance(formData: FormData): Promise<ActionResult<string>> {
+export type ImportTbResult = {
+  tbId: string;
+  periodId: string;
+  mapped: number;
+  unmapped: number;
+  unmappedCodes: string[];
+};
+
+export async function importTrialBalance(formData: FormData): Promise<ActionResult<ImportTbResult>> {
   return runAction(async () => {
     const current = await requireAction("tb.upload");
     const entityId = z.uuid("Choose an entity").parse(formData.get("entityId"));
@@ -237,8 +246,23 @@ export async function importTrialBalance(formData: FormData): Promise<ActionResu
       return tb.id;
     });
 
+    const mapResult = await autoMapTrialBalanceAccounts({
+      orgId: current.orgId,
+      tbId,
+      actor: current,
+      entityCode: entity.code,
+    });
+
     revalidatePath("/trial-balances");
-    return tbId;
+    revalidatePath("/data-pipeline");
+    revalidatePath("/accounts");
+    return {
+      tbId,
+      periodId,
+      mapped: mapResult.mapped,
+      unmapped: mapResult.unmapped,
+      unmappedCodes: mapResult.unmappedAccounts.slice(0, 8).map((a) => a.code),
+    };
   }, "Trial balance imported");
 }
 
@@ -534,42 +558,23 @@ export async function applyAiMappings(
   }, "AI suggestions applied");
 }
 
-/** Maps every unmapped account whose code exactly matches a group account code. */
+/** Maps every unmapped account via exact code + strong name match (same engine as ingest). */
 export async function autoMapByCode(tbId: string): Promise<ActionResult<number>> {
   return runAction(async () => {
     const current = await requireAction("tb.map");
     const { entity } = await loadMappableTb(current, tbId);
-
-    const unmapped = await db
-      .select({ id: entityAccounts.id, code: entityAccounts.code })
-      .from(entityAccounts)
-      .innerJoin(trialBalanceLines, eq(trialBalanceLines.entityAccountId, entityAccounts.id))
-      .where(and(eq(trialBalanceLines.trialBalanceId, tbId), isNull(entityAccounts.groupAccountId)));
-    const groups = await db
-      .select({ id: groupAccounts.id, code: groupAccounts.code })
-      .from(groupAccounts)
-      .where(eq(groupAccounts.orgId, current.orgId));
-    const byCode = new Map(groups.map((g) => [g.code, g.id]));
-
-    const matches = [...new Map(unmapped.map((u) => [u.id, u])).values()].filter((u) => byCode.has(u.code));
-    if (!matches.length) throw new UserError("No unmapped account codes match the group chart.");
-
-    await db.transaction(async (tx) => {
-      for (const m of matches) {
-        await tx
-          .update(entityAccounts)
-          .set({ groupAccountId: byCode.get(m.code)!, mappingSource: "manual", mappedBy: current.id, mappedAt: new Date() })
-          .where(eq(entityAccounts.id, m.id));
-      }
-      await writeAudit(
-        current,
-        { action: "mapping.auto_by_code", targetType: "trial_balance", targetId: tbId, details: { code: entity.code, count: matches.length } },
-        tx,
-      );
+    const result = await autoMapTrialBalanceAccounts({
+      orgId: current.orgId,
+      tbId,
+      actor: current,
+      entityCode: entity.code,
     });
+    if (!result.mapped) throw new UserError("No unmapped accounts could be auto-mapped to the group chart.");
     revalidatePath(`/trial-balances/${tbId}`);
-    return matches.length;
-  }, "Accounts mapped by matching code");
+    revalidatePath("/accounts");
+    revalidatePath("/data-pipeline");
+    return result.mapped;
+  }, "Accounts auto-mapped to the group chart");
 }
 
 export async function setLinePartner(tbId: string, lineId: string, partnerId: string | null): Promise<ActionResult> {

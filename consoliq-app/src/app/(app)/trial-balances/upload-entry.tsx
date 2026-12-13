@@ -89,10 +89,26 @@ export function UploadEntryButton({
     startTransition(async () => {
       const res = await importTrialBalance(fd);
       if (!res.ok) return void toast.error(res.error, { duration: 10000 });
-      toast.success(res.message);
+      const data = res.data!;
+      if (data.unmapped > 0) {
+        const sample = data.unmappedCodes.length
+          ? ` (${data.unmappedCodes.join(", ")}${data.unmapped > data.unmappedCodes.length ? "…" : ""})`
+          : "";
+        toast.warning(
+          `Imported — ${data.mapped} auto-mapped, ${data.unmapped} unmapped${sample}. Fix them in Account mapping before consolidating.`,
+          { duration: 14000 },
+        );
+      } else {
+        toast.success(
+          data.mapped > 0
+            ? `Trial balance imported — ${data.mapped} account${data.mapped === 1 ? "" : "s"} auto-mapped to the group chart.`
+            : (res.message ?? "Trial balance imported"),
+        );
+      }
       setOpen(false);
       resetAll();
-      router.push(`/trial-balances/${res.data}`);
+      router.push(`/trial-balances?period=${data.periodId}`);
+      router.refresh();
     });
   }
 

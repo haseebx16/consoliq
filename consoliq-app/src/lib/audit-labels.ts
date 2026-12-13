@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   "tb.line_deleted": "Deleted a trial balance line",
   "mapping.changed": "Mapped an account",
   "mapping.auto_by_code": "Auto-mapped accounts by code",
+  "mapping.auto_on_ingest": "Auto-mapped accounts after trial balance import",
   "mapping.ai_suggested": "Requested AI mapping suggestions",
   "mapping.ai_applied": "Applied AI mapping suggestions",
   "consolidation.run": "Ran consolidation",

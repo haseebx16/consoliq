@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import Link from "next/link";
 import { Download, MessageSquareWarning } from "lucide-react";
-import { UploadEntryButton } from "./upload-entry";
 import { db } from "@/db";
 import { entities, entityAccounts, groupAccounts, trialBalanceLines, trialBalances, user } from "@/db/schema";
 import { NoPeriod } from "@/components/no-period";
@@ -16,7 +16,6 @@ import { getT } from "@/i18n/get-locale";
 import { canAccessEntity, requirePage } from "@/lib/session";
 import { CompanyTabs } from "./company-tabs";
 import { TbStatusBadge } from "./status-badge";
-import { UploadDialog } from "./upload-dialog";
 import { LinesTable } from "./[id]/lines-table";
 import { TbActions } from "./[id]/tb-actions";
 
@@ -95,7 +94,6 @@ export default async function TrialBalancesPage({
     : [];
 
   const tbByEntity = new Map(tbs.map((t) => [t.entityId, t]));
-  const canUpload = can(current.role, "tb.upload") && selected.status === "open";
 
   const active =
     (typeof entityFilter === "string"
@@ -185,18 +183,6 @@ export default async function TrialBalancesPage({
               periods={periods.map((p) => ({ id: p.id, label: periodLabel(p), locked: p.status === "locked" }))}
               selectedId={selected.id}
             />
-            {canUpload && (
-              <UploadEntryButton
-                periodId={selected.id}
-                periodLabel={periodLabel(selected)}
-                entities={visible.map((e) => ({
-                  id: e.id,
-                  code: e.code,
-                  name: e.name,
-                  status: tbByEntity.get(e.id)?.status ?? "none",
-                }))}
-              />
-            )}
           </>
         }
       />
@@ -268,18 +254,14 @@ export default async function TrialBalancesPage({
                 No trial balance for {active.code} · {active.name}
               </p>
               <p className="max-w-md text-sm text-muted-foreground">
-                Upload this entity&apos;s closing trial balance for {periodLabel(selected)}.
+                Import this entity&apos;s closing trial balance for {periodLabel(selected)} from the Data pipeline.
               </p>
-              {canUpload && (
-                <UploadDialog
-                  entityId={active.id}
-                  entityLabel={`${active.code} — ${active.name}`}
-                  periodId={selected.id}
-                  periodLabel={periodLabel(selected)}
-                  replacing={false}
-                  triggerLabel="Upload"
-                />
-              )}
+              <Link
+                href={`/data-pipeline?period=${selected.id}`}
+                className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                Go to Data pipeline
+              </Link>
             </Card>
           )}
         </>

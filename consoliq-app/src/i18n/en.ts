@@ -204,12 +204,12 @@ export const en = {
       "Edit the consolidation group, parent company, intermediate holdings, and subsidiaries — ownership and consolidation method for each.",
     tbTitle: "Trial balances",
     tbDesc:
-      "Upload each entity's closing trial balance. Local accounts from the file map into the group chart, then FX translation runs on consolidate.",
+      "Review each entity's trial balance after import from the Data pipeline. Fix mappings, submit for approval, then consolidate.",
     accountsTitle: "Chart of accounts",
     accountsDesc:
       "Map local accounts from trial balances into group accounts. Create a group account manually when nothing matches.",
     pipelineTitle: "Data pipeline",
-    pipelineDesc: "How trial balances land in ConsoliQ — file upload into one common store.",
+    pipelineDesc: "Import trial balances here. Local accounts from the file are auto-mapped to the group chart; fix anything left in Account mapping.",
     fxTitle: "Currency translation",
     fxDesc:
       "Rates are quoted as {ccy} per 1 unit of foreign currency. Auto-fill uses a public market feed; Save records a manual entry.",
