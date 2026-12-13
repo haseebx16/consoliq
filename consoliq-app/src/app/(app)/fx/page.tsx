@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { periodLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 import { FxForm } from "./fx-form";
 
@@ -18,14 +19,15 @@ export default async function FxPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage("reports.view");
+  const { t } = await getT();
   const { period: requested } = await searchParams;
   const { periods, selected } = await resolvePeriod(current.orgId, requested);
 
   const header = (
     <PageHeader
-      eyebrow="Close"
-      title="FX rates"
-      description={`Rates are quoted as ${current.presentationCurrency} per 1 unit of foreign currency. Assets and liabilities use closing, P&L uses average, equity uses historical.`}
+      eyebrow={t("pages.closeEyebrow")}
+      title={t("pages.fxTitle")}
+      description={t("pages.fxDesc", { ccy: current.presentationCurrency })}
       actions={
         selected && (
           <PeriodPicker
@@ -57,6 +59,7 @@ export default async function FxPage({
       closing: r?.closing ?? "",
       average: r?.average ?? "",
       historical: r?.historical ?? "",
+      source: r?.source ?? null,
     };
   });
 

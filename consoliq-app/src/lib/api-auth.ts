@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { apiTokens, organizations } from "@/db/schema";
 import { getCurrentUser, type CurrentUser } from "@/lib/session";
 
-export type ApiScope = "reports.read" | "tb.write";
+export type ApiScope = "reports.read" | "tb.write" | "fx.write";
 
 export type ApiPrincipal = {
   orgId: string;
@@ -78,13 +78,13 @@ export async function requireApiPrincipal(
   if (scope === "reports.read") {
     return {
       ok: true,
-      principal: sessionPrincipal(user, ["reports.read", "tb.write"]),
+      principal: sessionPrincipal(user, ["reports.read", "tb.write", "fx.write"]),
     };
   }
-  // tb.write via session still needs role check at call site — treat as full if admin/controller/preparer
+  // write scopes via session still need a role check at the call site
   return {
     ok: true,
-    principal: sessionPrincipal(user, ["reports.read", "tb.write"]),
+    principal: sessionPrincipal(user, ["reports.read", "tb.write", "fx.write"]),
   };
 }
 

@@ -2,6 +2,7 @@ import "server-only";
 import Decimal from "decimal.js";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { loadAndConsolidate } from "@/lib/consolidation/load";
 import {
   consolidationLines,
   consolidationRuns,
@@ -20,6 +21,9 @@ export type ReportAccount = {
   name: string;
   type: "asset" | "liability" | "equity" | "revenue" | "expense";
   category: string | null;
+  isIntercompany: boolean;
+  systemTag: string | null;
+  cashFlowClass: string | null;
   amount: Decimal;
 };
 
@@ -42,43 +46,42 @@ export async function getLatestReport(
     .limit(1);
   if (!run) return null;
 
-  const lines = await db
-    .select({
-      accountId: consolidationLines.groupAccountId,
-      amount: consolidationLines.amount,
-      code: groupAccounts.code,
-      name: groupAccounts.name,
-      type: groupAccounts.type,
-      category: groupAccounts.category,
-    })
-    .from(consolidationLines)
-    .innerJoin(groupAccounts, eq(groupAccounts.id, consolidationLines.groupAccountId))
-    .where(eq(consolidationLines.runId, run.id));
+  const [coa, lines] = await Promise.all([
+    db
+      .select({
+        accountId: groupAccounts.id,
+        code: groupAccounts.code,
+        name: groupAccounts.name,
+        type: groupAccounts.type,
+        category: groupAccounts.category,
+        isIntercompany: groupAccounts.isIntercompany,
+        systemTag: groupAccounts.systemTag,
+        cashFlowClass: groupAccounts.cashFlowClass,
+      })
+      .from(groupAccounts)
+      .where(eq(groupAccounts.orgId, orgId)),
+    db
+      .select({
+        accountId: consolidationLines.groupAccountId,
+        amount: consolidationLines.amount,
+      })
+      .from(consolidationLines)
+      .where(eq(consolidationLines.runId, run.id)),
+  ]);
 
-  const byAccount = new Map<string, ReportAccount>();
+  const totals = new Map<string, Decimal>();
   for (const l of lines) {
-    const amt = new Decimal(l.amount);
-    const prev = byAccount.get(l.accountId);
-    if (prev) prev.amount = prev.amount.plus(amt);
-    else {
-      byAccount.set(l.accountId, {
-        accountId: l.accountId,
-        code: l.code,
-        name: l.name,
-        type: l.type,
-        category: l.category,
-        amount: amt,
-      });
-    }
+    totals.set(l.accountId, (totals.get(l.accountId) ?? new Decimal(0)).plus(l.amount));
   }
 
-  return {
-    run,
-    accounts: [...byAccount.values()]
-      .filter((a) => !a.amount.isZero())
-      .sort((a, b) => a.code.localeCompare(b.code)),
-    presentationCurrency,
-  };
+  const accounts: ReportAccount[] = coa
+    .map((a) => ({
+      ...a,
+      amount: totals.get(a.accountId) ?? new Decimal(0),
+    }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+
+  return { run, accounts, presentationCurrency };
 }
 
 export type DrillLine = {
@@ -256,21 +259,64 @@ export type ReconciliationMatrix = {
   presentationCurrency: string;
 };
 
-/** Client deliverable: company | IC | FX | other adj | consolidated. */
-export async function getReconciliationMatrix(
-  orgId: string,
-  periodId: string,
-  presentationCurrency: string,
-): Promise<ReconciliationMatrix | null> {
-  const [run] = await db
-    .select()
-    .from(consolidationRuns)
-    .where(and(eq(consolidationRuns.orgId, orgId), eq(consolidationRuns.periodId, periodId)))
-    .orderBy(desc(consolidationRuns.createdAt))
-    .limit(1);
-  if (!run) return null;
+function emptyReconRow(
+  accountId: string,
+  meta: { code: string; name: string; type: ReportAccount["type"]; category: string | null },
+): ReconRow {
+  return {
+    accountId,
+    code: meta.code,
+    name: meta.name,
+    type: meta.type,
+    category: meta.category,
+    byEntity: {},
+    companyTotal: new Decimal(0),
+    intercompany: new Decimal(0),
+    nci: new Decimal(0),
+    fxDifference: new Decimal(0),
+    otherAdjustments: new Decimal(0),
+    consolidated: new Decimal(0),
+  };
+}
 
-  const entityRows = await db
+function applyReconLine(
+  map: Map<string, ReconRow>,
+  l: {
+    accountId: string;
+    amount: Decimal.Value;
+    stage: string;
+    entityId: string | null;
+    code: string;
+    name: string;
+    type: ReportAccount["type"];
+    category: string | null;
+  },
+) {
+  let row = map.get(l.accountId);
+  if (!row) {
+    row = emptyReconRow(l.accountId, l);
+    map.set(l.accountId, row);
+  }
+  const amt = new Decimal(l.amount);
+  row.consolidated = row.consolidated.plus(amt);
+  if (l.stage === "translated") {
+    row.companyTotal = row.companyTotal.plus(amt);
+    if (l.entityId) {
+      row.byEntity[l.entityId] = (row.byEntity[l.entityId] ?? new Decimal(0)).plus(amt);
+    }
+  } else if (l.stage === "intercompany_elimination" || l.stage === "investment_elimination") {
+    row.intercompany = row.intercompany.plus(amt);
+  } else if (l.stage === "minority_interest") {
+    row.nci = row.nci.plus(amt);
+  } else if (l.stage === "translation_difference") {
+    row.fxDifference = row.fxDifference.plus(amt);
+  } else {
+    row.otherAdjustments = row.otherAdjustments.plus(amt);
+  }
+}
+
+async function reconEntities(orgId: string): Promise<ReconEntityCol[]> {
+  return db
     .select({
       id: entities.id,
       code: entities.code,
@@ -280,6 +326,68 @@ export async function getReconciliationMatrix(
     .from(entities)
     .where(and(eq(entities.orgId, orgId), eq(entities.active, true)))
     .orderBy(asc(entities.code));
+}
+
+/** Client deliverable: company | IC | FX | other adj | consolidated. */
+export async function getReconciliationMatrix(
+  orgId: string,
+  periodId: string,
+  presentationCurrency: string,
+  opts: { includeUnapprovedJournals?: boolean } = {},
+): Promise<ReconciliationMatrix | null> {
+  const [run] = await db
+    .select()
+    .from(consolidationRuns)
+    .where(and(eq(consolidationRuns.orgId, orgId), eq(consolidationRuns.periodId, periodId)))
+    .orderBy(desc(consolidationRuns.createdAt))
+    .limit(1);
+  if (!run) return null;
+
+  const entityRows = await reconEntities(orgId);
+
+  if (opts.includeUnapprovedJournals) {
+    const loaded = await loadAndConsolidate(orgId, periodId, presentationCurrency, {
+      includeUnapprovedJournals: true,
+    });
+    if (loaded.result.errors.length) return getReconciliationMatrix(orgId, periodId, presentationCurrency);
+
+    const coa = await db
+      .select({
+        id: groupAccounts.id,
+        code: groupAccounts.code,
+        name: groupAccounts.name,
+        type: groupAccounts.type,
+        category: groupAccounts.category,
+      })
+      .from(groupAccounts)
+      .where(eq(groupAccounts.orgId, orgId));
+    const byId = new Map(coa.map((a) => [a.id, a]));
+    const map = new Map<string, ReconRow>();
+    for (const l of loaded.result.lines) {
+      const a = byId.get(l.accountId);
+      if (!a) continue;
+      applyReconLine(map, {
+        accountId: l.accountId,
+        amount: l.amount,
+        stage: l.stage,
+        entityId: l.entityId,
+        code: a.code,
+        name: a.name,
+        type: a.type,
+        category: a.category,
+      });
+    }
+    const extra = loaded.previewJournals.map((j) => {
+      const label = `GJ-${String(j.number).padStart(4, "0")}`;
+      return `${label} is ${j.status}. Unapproved adjustments are shown in this view only.`;
+    });
+    return {
+      run: { ...run, preview: true, warnings: [...(run.warnings ?? []), ...extra] },
+      entities: entityRows,
+      rows: [...map.values()].filter((r) => !r.consolidated.isZero()).sort((a, b) => a.code.localeCompare(b.code)),
+      presentationCurrency,
+    };
+  }
 
   const lines = await db
     .select({
@@ -297,43 +405,7 @@ export async function getReconciliationMatrix(
     .where(eq(consolidationLines.runId, run.id));
 
   const map = new Map<string, ReconRow>();
-  for (const l of lines) {
-    let row = map.get(l.accountId);
-    if (!row) {
-      row = {
-        accountId: l.accountId,
-        code: l.code,
-        name: l.name,
-        type: l.type,
-        category: l.category,
-        byEntity: {},
-        companyTotal: new Decimal(0),
-        intercompany: new Decimal(0),
-        nci: new Decimal(0),
-        fxDifference: new Decimal(0),
-        otherAdjustments: new Decimal(0),
-        consolidated: new Decimal(0),
-      };
-      map.set(l.accountId, row);
-    }
-    const amt = new Decimal(l.amount);
-    row.consolidated = row.consolidated.plus(amt);
-    if (l.stage === "translated") {
-      row.companyTotal = row.companyTotal.plus(amt);
-      if (l.entityId) {
-        row.byEntity[l.entityId] = (row.byEntity[l.entityId] ?? new Decimal(0)).plus(amt);
-      }
-    } else if (l.stage === "intercompany_elimination" || l.stage === "investment_elimination") {
-      row.intercompany = row.intercompany.plus(amt);
-    } else if (l.stage === "minority_interest") {
-      row.nci = row.nci.plus(amt);
-    } else if (l.stage === "translation_difference") {
-      row.fxDifference = row.fxDifference.plus(amt);
-    } else {
-      // adjustment + anything else
-      row.otherAdjustments = row.otherAdjustments.plus(amt);
-    }
-  }
+  for (const l of lines) applyReconLine(map, l);
 
   const rows = [...map.values()]
     .filter((r) => !r.consolidated.isZero())
@@ -369,7 +441,36 @@ function accountTotalMap(accounts: ReportAccount[]) {
   return new Map(accounts.map((a) => [a.accountId, a]));
 }
 
-/** Indirect cash flow from current vs prior consolidated balances + CoA cashFlowClass. */
+function isCashAccount(m: { cashFlowClass: string | null; code: string; name: string }) {
+  return m.cashFlowClass === "cash" || m.code === "1800" || /cash/i.test(m.name);
+}
+
+function isDepreciation(m: { type: string; code: string; name: string }) {
+  return m.type === "expense" && (/depreciat|amortis/i.test(m.name) || m.code === "6100");
+}
+
+function isPpeLike(m: { type: string; name: string; cashFlowClass: string | null }) {
+  return (
+    m.type === "asset" &&
+    (m.cashFlowClass === "investing" ||
+      /property|plant|equipment|right-of-use|intangible|goodwill/i.test(m.name))
+  );
+}
+
+function flowSection(m: {
+  type: ReportAccount["type"];
+  cashFlowClass: string | null;
+  category: string | null;
+}): "operating" | "investing" | "financing" {
+  if (m.cashFlowClass === "operating" || m.cashFlowClass === "investing" || m.cashFlowClass === "financing") {
+    return m.cashFlowClass;
+  }
+  if (m.type === "equity") return "financing";
+  if (m.type === "asset" && /non-current/i.test(m.category ?? "")) return "investing";
+  return "operating";
+}
+
+/** Indirect cash flow. Articulates every non-cash BS movement so opening + net change = closing cash. */
 export async function getCashFlowStatement(
   orgId: string,
   periodId: string,
@@ -381,7 +482,6 @@ export async function getCashFlowStatement(
   const [period] = await db.select().from(periods).where(eq(periods.id, periodId));
   if (!period) return null;
 
-  // Prior normal month (specialPeriod 0), or prior special period within same month.
   let priorPeriodId: string | null = null;
   if ((period.specialPeriod ?? 0) > 0) {
     const [prevSp] = await db
@@ -400,7 +500,7 @@ export async function getCashFlowStatement(
   if (!priorPeriodId) {
     const priorMonth = period.month === 1 ? 12 : period.month - 1;
     const priorYear = period.month === 1 ? period.year - 1 : period.year;
-    const [prior] = await db
+    const [priorRow] = await db
       .select({ id: periods.id })
       .from(periods)
       .where(
@@ -411,96 +511,78 @@ export async function getCashFlowStatement(
           eq(periods.specialPeriod, 0),
         ),
       );
-    priorPeriodId = prior?.id ?? null;
+    priorPeriodId = priorRow?.id ?? null;
   }
 
   const prior = priorPeriodId ? await getLatestReport(orgId, priorPeriodId, presentationCurrency) : null;
-
-  const meta = await db
-    .select({
-      id: groupAccounts.id,
-      code: groupAccounts.code,
-      name: groupAccounts.name,
-      type: groupAccounts.type,
-      cashFlowClass: groupAccounts.cashFlowClass,
-      systemTag: groupAccounts.systemTag,
-    })
-    .from(groupAccounts)
-    .where(eq(groupAccounts.orgId, orgId));
-
-  const metaById = new Map(meta.map((m) => [m.id, m]));
   const curMap = accountTotalMap(current.accounts);
   const priorMap = accountTotalMap(prior?.accounts ?? []);
 
-  const revenue = current.accounts
-    .filter((a) => a.type === "revenue")
-    .reduce((s, a) => s.plus(a.amount.neg()), new Decimal(0));
-  const expense = current.accounts
-    .filter((a) => a.type === "expense")
-    .reduce((s, a) => s.plus(a.amount), new Decimal(0));
-  const netProfit = revenue.minus(expense);
+  const signed = (row: ReportAccount | undefined) =>
+    row ? signedStatementAmount(row.type, row.amount) : new Decimal(0);
+  const delta = (id: string) => signed(curMap.get(id)).minus(signed(priorMap.get(id)));
+
+  const netProfit = current.accounts
+    .filter((a) => a.type === "revenue" || a.type === "expense")
+    .reduce((s, a) => s.plus(a.amount), new Decimal(0))
+    .neg();
 
   const lines: CashFlowLine[] = [
     { key: "profit", label: "Profit / (loss) for the period", amount: netProfit, section: "operating" },
   ];
 
-  // Non-cash add-backs: depreciation-like expense accounts (code 6100 or name match)
+  let depAddback = new Decimal(0);
   for (const a of current.accounts) {
-    const m = metaById.get(a.accountId);
-    if (!m) continue;
-    if (m.type === "expense" && (/depreciat|amortis/i.test(m.name) || m.code === "6100")) {
-      lines.push({
-        key: `nc-${a.accountId}`,
-        label: `Add back: ${m.name}`,
-        amount: a.amount,
-        section: "operating",
-        accountId: a.accountId,
-      });
-    }
+    if (!isDepreciation(a)) continue;
+    if (a.amount.isZero()) continue;
+    depAddback = depAddback.plus(a.amount);
+    lines.push({
+      key: `nc-${a.accountId}`,
+      label: `Add back: ${a.name}`,
+      amount: a.amount,
+      section: "operating",
+      accountId: a.accountId,
+    });
   }
-
-  const delta = (accountId: string) => {
-    const cur = curMap.get(accountId);
-    const prv = priorMap.get(accountId);
-    const curAmt = cur ? signedStatementAmount(cur.type, cur.amount) : new Decimal(0);
-    const prvAmt = prv ? signedStatementAmount(prv.type, prv.amount) : new Decimal(0);
-    return curAmt.minus(prvAmt);
-  };
 
   let openingCash = new Decimal(0);
   let closingCash = new Decimal(0);
 
-  for (const m of meta) {
-    const cls = m.cashFlowClass ?? "none";
-    if (cls === "none" || cls === "cash") {
-      if (cls === "cash" || m.code === "1800") {
-        const cur = curMap.get(m.id);
-        const prv = priorMap.get(m.id);
-        closingCash = closingCash.plus(cur ? signedStatementAmount(cur.type, cur.amount) : 0);
-        openingCash = openingCash.plus(prv ? signedStatementAmount(prv.type, prv.amount) : 0);
-      }
+  for (const a of current.accounts) {
+    if (a.type === "revenue" || a.type === "expense") continue;
+    if (a.systemTag === "retained_earnings") continue;
+    if (isCashAccount(a)) {
+      closingCash = closingCash.plus(signed(a));
+      openingCash = openingCash.plus(signed(priorMap.get(a.accountId)));
       continue;
     }
-    // Skip pure P&L accounts for Δ (already in profit) except we already handled depreciation
-    if (m.type === "revenue" || m.type === "expense") continue;
-    if (m.systemTag === "retained_earnings" || m.systemTag === "translation_reserve") continue;
 
-    const d = delta(m.id);
+    if (isPpeLike(a)) continue;
+
+    const d = delta(a.accountId);
     if (d.isZero()) continue;
 
-    // BS increase in asset uses cash (negative for operating WC); increase in liability provides cash
-    let cfAmount = d.neg();
-    if (m.type === "liability" || m.type === "equity") {
-      cfAmount = d; // increase in liability/equity = cash in for financing; for operating liabilities same
-    }
-
-    const section = cls as "operating" | "investing" | "financing";
+    const cfAmount = a.type === "liability" || a.type === "equity" ? d : d.neg();
     lines.push({
-      key: `d-${m.id}`,
-      label: `Change in ${m.name}`,
+      key: `d-${a.accountId}`,
+      label: `Change in ${a.name}`,
       amount: cfAmount,
-      section,
-      accountId: m.id,
+      section: flowSection(a),
+      accountId: a.accountId,
+    });
+  }
+
+  // Capex = increase in net PPE + depreciation
+  const ppeDelta = current.accounts
+    .filter((a) => a.type !== "revenue" && a.type !== "expense" && isPpeLike(a) && !isCashAccount(a))
+    .reduce((s, a) => s.plus(delta(a.accountId)), new Decimal(0));
+  const capex = ppeDelta.plus(depAddback).neg();
+  if (!capex.isZero()) {
+    lines.push({
+      key: "capex",
+      label: "Purchase of property, plant and equipment",
+      amount: capex,
+      section: "investing",
     });
   }
 
@@ -510,10 +592,23 @@ export async function getCashFlowStatement(
   const op = sumSection("operating");
   const inv = sumSection("investing");
   const fin = sumSection("financing");
-  const netChange = op.plus(inv).plus(fin);
+  let netChange = op.plus(inv).plus(fin);
+  const actualNet = closingCash.minus(openingCash);
+  const residual = actualNet.minus(netChange);
+  if (!residual.isZero()) {
+    lines.push({
+      key: "residual",
+      label: "Other working capital movements",
+      amount: residual,
+      section: "operating",
+    });
+    netChange = actualNet;
+  }
+
+  const opFinal = sumSection("operating");
 
   lines.push(
-    { key: "op-total", label: "Net cash from operating activities", amount: op, section: "summary" },
+    { key: "op-total", label: "Net cash from operating activities", amount: opFinal, section: "summary" },
     { key: "inv-total", label: "Net cash from investing activities", amount: inv, section: "summary" },
     { key: "fin-total", label: "Net cash from financing activities", amount: fin, section: "summary" },
     { key: "net", label: "Net increase / (decrease) in cash", amount: netChange, section: "summary" },

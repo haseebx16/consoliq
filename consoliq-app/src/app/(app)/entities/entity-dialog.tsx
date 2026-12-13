@@ -15,7 +15,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useAction } from "@/hooks/use-action";
+import { CURRENCY_CODES, CURRENCY_NAMES, isCurrencyCode } from "@/lib/currencies";
 import { saveEntity, setEntityActive, updateOrganization } from "./actions";
+
+function CurrencySelect({
+  id,
+  name,
+  defaultValue,
+}: {
+  id: string;
+  name: string;
+  defaultValue: string;
+}) {
+  const value = isCurrencyCode(defaultValue) ? defaultValue : "SAR";
+  return (
+    <NativeSelect id={id} name={name} defaultValue={value} className="font-mono">
+      {CURRENCY_CODES.map((code) => (
+        <option key={code} value={code}>
+          {code} — {CURRENCY_NAMES[code]}
+        </option>
+      ))}
+    </NativeSelect>
+  );
+}
 
 export type EntityOption = { id: string; code: string; name: string; depth: number };
 
@@ -66,13 +88,10 @@ export function OrgSettingsDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="presentationCurrency">Presentation currency</Label>
-              <Input
+              <CurrencySelect
                 id="presentationCurrency"
                 name="presentationCurrency"
                 defaultValue={presentationCurrency}
-                maxLength={3}
-                required
-                className="font-mono uppercase"
               />
             </div>
             <DialogFooter>
@@ -156,12 +175,10 @@ export function EntityDialog({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="functionalCurrency">Functional currency</Label>
-                <Input
+                <CurrencySelect
                   id="functionalCurrency"
                   name="functionalCurrency"
                   defaultValue={entity?.functionalCurrency ?? "SAR"}
-                  maxLength={3}
-                  required
                 />
               </div>
             </div>

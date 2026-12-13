@@ -28,6 +28,8 @@ export type LoadResult = {
   result: EngineResult;
   /** Trial balances that were included even though they are not approved */
   previewEntities: { id: string; code: string; status: string }[];
+  /** Journals that were included even though they are not approved */
+  previewJournals: { number: number; status: string }[];
   /** Entities that have no usable trial balance for this period */
   missingEntities: { id: string; code: string; name: string }[];
 };
@@ -40,9 +42,10 @@ export async function loadAndConsolidate(
   orgId: string,
   periodId: string,
   presentationCurrency: string,
-  opts: { includeUnapproved?: boolean } = {},
+  opts: { includeUnapproved?: boolean; includeUnapprovedJournals?: boolean } = {},
 ): Promise<LoadResult> {
   const includeUnapproved = opts.includeUnapproved ?? false;
+  const includeUnapprovedJournals = opts.includeUnapprovedJournals ?? false;
 
   const [entityRows, accounts, rates, periodTbs] = await Promise.all([
     db.select().from(entities).where(and(eq(entities.orgId, orgId), eq(entities.active, true))),
@@ -135,6 +138,7 @@ export async function loadAndConsolidate(
           includedEntityIds: [],
         },
         previewEntities,
+        previewJournals: [],
         missingEntities,
       };
     }
@@ -148,10 +152,16 @@ export async function loadAndConsolidate(
     }));
   }
 
-  const approvedJournals = await db
+  const journalStatuses = includeUnapprovedJournals
+    ? (["approved", "submitted", "draft"] as const)
+    : (["approved"] as const);
+
+  const journalRows = await db
     .select({
       id: journalLines.id,
+      journalId: journals.id,
       journalNumber: journals.number,
+      journalStatus: journals.status,
       entityId: journalLines.entityId,
       accountId: journalLines.groupAccountId,
       debit: journalLines.debit,
@@ -160,9 +170,23 @@ export async function loadAndConsolidate(
     })
     .from(journalLines)
     .innerJoin(journals, eq(journals.id, journalLines.journalId))
-    .where(and(eq(journals.periodId, periodId), eq(journals.orgId, orgId), eq(journals.status, "approved")));
+    .where(
+      and(
+        eq(journals.periodId, periodId),
+        eq(journals.orgId, orgId),
+        inArray(journals.status, [...journalStatuses]),
+      ),
+    );
 
-  const journalLinesIn: EngineJournalLine[] = approvedJournals.map((j) => ({
+  const previewJournals = [
+    ...new Map(
+      journalRows
+        .filter((j) => j.journalStatus !== "approved")
+        .map((j) => [j.journalId, { number: j.journalNumber, status: j.journalStatus }]),
+    ).values(),
+  ];
+
+  const journalLinesIn: EngineJournalLine[] = journalRows.map((j) => ({
     id: j.id,
     journalNumber: j.journalNumber,
     entityId: j.entityId,
@@ -187,7 +211,7 @@ export async function loadAndConsolidate(
   };
 
   const result = consolidate(input);
-  return { input, result, previewEntities, missingEntities };
+  return { input, result, previewEntities, previewJournals, missingEntities };
 }
 
 function emptyInput(

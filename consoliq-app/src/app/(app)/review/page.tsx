@@ -9,11 +9,13 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime, periodLabel } from "@/lib/format";
 import { can, canBypassSoD } from "@/lib/permissions";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 import { ReviewItemActions } from "./review-actions";
 
 export default async function ReviewPage() {
   const current = await requirePage();
+  const { t } = await getT();
   const canTb = can(current.role, "tb.review");
   const canJr = can(current.role, "journal.review");
 
@@ -21,16 +23,14 @@ export default async function ReviewPage() {
     return (
       <>
         <PageHeader
-          eyebrow="Close"
-          title="Review & approve"
-          description="Approve submitted trial balances and group journals."
+          eyebrow={t("pages.closeEyebrow")}
+          title={t("pages.reviewTitle")}
+          description={t("pages.reviewDesc")}
         />
         <Card className="items-center gap-3 py-16 text-center">
           <Inbox className="size-8 text-muted-foreground" />
-          <p className="font-medium">No review access</p>
-          <p className="max-w-md text-sm text-muted-foreground">
-            Your role cannot approve submissions. Ask an admin to assign Reviewer, Controller, or Admin.
-          </p>
+          <p className="font-medium">{t("reviewUi.noAccess")}</p>
+          <p className="max-w-md text-sm text-muted-foreground">{t("reviewUi.noAccessBody")}</p>
         </Card>
       </>
     );
@@ -146,9 +146,9 @@ export default async function ReviewPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Close"
-        title="Review & approve"
-        description="Queue of submitted trial balances and group journals waiting for sign-off."
+        eyebrow={t("pages.closeEyebrow")}
+        title={t("pages.reviewTitle")}
+        description={t("pages.reviewDesc")}
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">

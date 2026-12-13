@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { groupAccounts, systemTagEnum } from "@/db/schema";
+import { aiNotes, consolidationLines, entityAccounts, groupAccounts, journalLines, systemTagEnum } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { runAction, UserError, type ActionResult } from "@/lib/action";
 import { DEFAULT_RATE_TYPE, IFRS_STARTER_CHART } from "@/lib/coa-template";
@@ -80,6 +80,49 @@ export async function saveGroupAccount(formData: FormData): Promise<ActionResult
     });
     revalidatePath("/accounts");
   }, "Account saved");
+}
+
+export async function deleteGroupAccount(accountId: string): Promise<ActionResult> {
+  return runAction(async () => {
+    const current = await requireAction("accounts.manage");
+    const [account] = await db
+      .select({ id: groupAccounts.id, code: groupAccounts.code, name: groupAccounts.name })
+      .from(groupAccounts)
+      .where(and(eq(groupAccounts.id, accountId), eq(groupAccounts.orgId, current.orgId)));
+    if (!account) throw new UserError("Account not found.");
+
+    const [journals] = await db
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(journalLines)
+      .where(eq(journalLines.groupAccountId, accountId));
+    if (journals.n > 0) {
+      throw new UserError(`Cannot delete ${account.code} — it is used on ${journals.n} journal line${journals.n === 1 ? "" : "s"}.`);
+    }
+
+    const [cons] = await db
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(consolidationLines)
+      .where(eq(consolidationLines.groupAccountId, accountId));
+    if (cons.n > 0) {
+      throw new UserError(`Cannot delete ${account.code} — it is on a consolidation run. Re-run after removing it from journals, or keep the account.`);
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(entityAccounts)
+        .set({ groupAccountId: null, mappingSource: null, mappedBy: null, mappedAt: null })
+        .where(eq(entityAccounts.groupAccountId, accountId));
+      await tx.update(aiNotes).set({ groupAccountId: null }).where(eq(aiNotes.groupAccountId, accountId));
+      await tx.delete(groupAccounts).where(and(eq(groupAccounts.id, accountId), eq(groupAccounts.orgId, current.orgId)));
+      await writeAudit(
+        current,
+        { action: "account.deleted", targetType: "group_account", targetId: accountId, details: { code: account.code, name: account.name } },
+        tx,
+      );
+    });
+    revalidatePath("/accounts");
+    revalidatePath("/trial-balances");
+  }, "Account deleted");
 }
 
 export async function loadStarterChart(): Promise<ActionResult<number>> {

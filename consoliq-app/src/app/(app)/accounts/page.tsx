@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { periodLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
+import { getT } from "@/i18n/get-locale";
 import { canAccessEntity, requirePage } from "@/lib/session";
 import { AccountDialog, AccountRowEdit, ChartToolbar } from "./account-dialogs";
 import { LinkedAccountsButton, type LinkedLocal } from "./linked-accounts-dialog";
@@ -24,6 +25,7 @@ export default async function AccountsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage("reports.view");
+  const { t } = await getT();
   const params = await searchParams;
   const view = params.view === "group" ? "group" : "mapping";
   const { period: requested } = params;
@@ -95,9 +97,9 @@ export default async function AccountsPage({
   return (
     <>
       <PageHeader
-        eyebrow="Setup"
-        title="Chart of accounts"
-        description="Map local accounts from trial balances into group accounts. Create a group account manually when nothing matches."
+        eyebrow={t("pages.setupEyebrow")}
+        title={t("pages.accountsTitle")}
+        description={t("pages.accountsDesc")}
         actions={
           <>
             {selected && (
@@ -151,7 +153,7 @@ export default async function AccountsPage({
           </Card>
         ) : (
           <>
-            <div className="mb-4 flex flex-wrap gap-2">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{unique.length} local accounts</Badge>
               <Badge
                 variant={unmapped ? "outline" : "secondary"}

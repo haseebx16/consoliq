@@ -14,18 +14,21 @@ import { requireAction } from "@/lib/session";
 
 export async function runConsolidation(
   periodId: string,
-  opts: { includeUnapproved?: boolean } = {},
+  opts: { includeUnapproved?: boolean; includeUnapprovedJournals?: boolean } = {},
 ): Promise<ActionResult<{ runId: string; warnings: string[]; preview: boolean }>> {
   return runAction(async () => {
     const current = await requireAction("consolidation.run");
     const id = z.uuid().parse(periodId);
     const period = await assertPeriodOpen(current.orgId, id);
 
-    const { result, previewEntities, missingEntities } = await loadAndConsolidate(
+    const { result, previewEntities, previewJournals, missingEntities } = await loadAndConsolidate(
       current.orgId,
       id,
       current.presentationCurrency,
-      { includeUnapproved: opts.includeUnapproved },
+      {
+        includeUnapproved: opts.includeUnapproved,
+        includeUnapprovedJournals: opts.includeUnapprovedJournals,
+      },
     );
 
     if (result.errors.length) throw new UserError(result.errors.join(" "));
@@ -37,12 +40,16 @@ export async function runConsolidation(
       );
     }
 
-    const preview = previewEntities.length > 0;
+    const preview = previewEntities.length > 0 || previewJournals.length > 0;
     const warnings = [
       ...result.warnings,
       ...previewEntities.map(
         (e) => `${e.code}'s trial balance is ${e.status}. This is a preview run, not a final consolidation.`,
       ),
+      ...previewJournals.map((j) => {
+        const label = `GJ-${String(j.number).padStart(4, "0")}`;
+        return `${label} is ${j.status}. Unapproved adjustments are included in this preview only.`;
+      }),
     ];
 
     const runId = await db.transaction(async (tx) => {
@@ -102,6 +109,7 @@ export async function runConsolidation(
             lines: result.lines.length,
             warnings: warnings.length,
             preview,
+            includeUnapprovedJournals: Boolean(opts.includeUnapprovedJournals),
           },
         },
         tx,
@@ -112,7 +120,7 @@ export async function runConsolidation(
     revalidatePath("/consolidation");
     revalidatePath("/dashboard");
     return { runId, warnings, preview };
-  }, opts.includeUnapproved ? "Preview consolidation saved" : "Consolidation saved");
+  }, opts.includeUnapproved || opts.includeUnapprovedJournals ? "Preview consolidation saved" : "Consolidation saved");
 }
 
 export async function getLatestRunId(periodId: string) {

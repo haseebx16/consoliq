@@ -14,9 +14,18 @@ const setupSchema = z.object({
   password: z.string().min(10, "Password must be at least 10 characters"),
 });
 
+let setupCache: { value: boolean; at: number } | null = null;
+
 export async function isSetupComplete() {
-  const [org] = await db.select({ id: organizations.id }).from(organizations).limit(1);
-  return Boolean(org);
+  if (setupCache && Date.now() - setupCache.at < 60_000) return setupCache.value;
+  try {
+    const [org] = await db.select({ id: organizations.id }).from(organizations).limit(1);
+    setupCache = { value: Boolean(org), at: Date.now() };
+    return setupCache.value;
+  } catch {
+    // Don't block login if the pooler is briefly saturated.
+    return setupCache?.value ?? true;
+  }
 }
 
 export async function completeSetup(formData: FormData): Promise<ActionResult> {

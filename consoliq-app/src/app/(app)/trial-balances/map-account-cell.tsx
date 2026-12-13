@@ -1,27 +1,15 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { bestMatches } from "@/lib/account-match";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
-import { createGroupAccountAndMap, mapEntityAccount } from "./actions";
+import { mapEntityAccount } from "./actions";
+import { cn } from "@/lib/utils";
 
-type AccountType = "asset" | "liability" | "equity" | "revenue" | "expense";
 type Account = { id: string; code: string; name: string; type: string; isIntercompany: boolean };
 
-const TYPE_LABELS: Record<AccountType, string> = {
+const TYPE_LABELS: Record<string, string> = {
   asset: "Assets",
   liability: "Liabilities",
   equity: "Equity",
@@ -29,8 +17,10 @@ const TYPE_LABELS: Record<AccountType, string> = {
   expense: "Expenses",
 };
 
-function parseAccountType(value: string): AccountType {
-  return value in TYPE_LABELS ? (value as AccountType) : "asset";
+function pctClass(pct: number) {
+  if (pct >= 90) return "text-emerald-600";
+  if (pct >= 70) return "text-sky-600";
+  return "text-amber-600";
 }
 
 export function MapAccountCell({
@@ -50,21 +40,35 @@ export function MapAccountCell({
   groupAccountId: string | null;
   accounts: Account[];
   editable: boolean;
+  hideSuggestion?: boolean;
   onMapped: (groupAccountId: string | null, groupIsIc: boolean, extraAccount?: Account) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [createOpen, setCreateOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
-  const matches = useMemo(
-    () => bestMatches({ code: localCode, name: localName }, accounts, 4),
-    [localCode, localName, accounts],
-  );
-  const best = matches[0];
+  const scoreById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of bestMatches({ code: localCode, name: localName }, accounts, 50)) {
+      map.set(m.account.id, m.pct);
+    }
+    return map;
+  }, [localCode, localName, accounts]);
   const ga = groupAccountId ? accountById.get(groupAccountId) : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
 
   function mapTo(id: string | null) {
     const next = id ? accountById.get(id) : undefined;
     onMapped(id, next?.isIntercompany ?? false);
+    setOpen(false);
     startTransition(async () => {
       const res = await mapEntityAccount(tbId, entityAccountId, id);
       if (!res.ok) toast.error(res.error);
@@ -82,136 +86,75 @@ export function MapAccountCell({
   }
 
   return (
-    <div className="space-y-1.5">
-      {!groupAccountId && best && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => mapTo(best.account.id)}
-          className="flex w-full items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-2 py-1 text-start text-xs hover:bg-primary/10"
-          title={best.reason}
-        >
-          <span className="min-w-0 truncate">
-            <span className="font-semibold text-primary">{best.pct}% match</span>
-            <span className="text-muted-foreground"> · {best.account.code} {best.account.name}</span>
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "flex h-8 w-full items-center gap-2 rounded-md border bg-transparent px-2 text-start text-xs",
+          !groupAccountId && "border-amber-400",
+        )}
+      >
+        {ga && scoreById.has(ga.id) && (
+          <span className={cn("shrink-0 font-semibold tabular-nums", pctClass(scoreById.get(ga.id)!))}>
+            {scoreById.get(ga.id)}%
           </span>
-          <span className="shrink-0 font-medium text-primary">Use</span>
-        </button>
-      )}
-      <div className="flex gap-1">
-        <select
-          className={`h-7 min-w-0 flex-1 rounded-md border bg-transparent px-1.5 text-xs ${
-            !groupAccountId ? "border-amber-400" : ""
-          }`}
-          value={groupAccountId ?? ""}
-          disabled={pending}
-          onChange={(e) => mapTo(e.target.value || null)}
-        >
-          <option value="">Select group account…</option>
-          {matches.length > 0 && (
-            <optgroup label="Suggested matches">
-              {matches.map((m) => (
-                <option key={m.account.id} value={m.account.id}>
-                  {m.pct}% · {m.account.code} · {m.account.name}
-                </option>
-              ))}
-            </optgroup>
+        )}
+        <span className="min-w-0 flex-1 truncate">
+          {ga ? (
+            <>
+              <span className="font-mono">{ga.code}</span> {ga.name}
+            </>
+          ) : (
+            <span className="text-muted-foreground">Select group account…</span>
           )}
-          {Object.entries(TYPE_LABELS).map(([type, label]) => (
-            <optgroup key={type} label={label}>
-              {accounts
-                .filter((a) => a.type === type)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.code} · {a.name}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="outline"
-          title="Create new group account"
-          disabled={pending}
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus />
-        </Button>
-      </div>
-
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create group account</DialogTitle>
-            <DialogDescription>
-              No good match for local <span className="font-mono">{localCode}</span> · {localName}. Create a new
-              global account and map it here.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="grid gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const fd = new FormData(e.currentTarget);
-              const code = String(fd.get("code") ?? "");
-              const name = String(fd.get("name") ?? "");
-              const type = parseAccountType(String(fd.get("type") ?? "asset"));
-              const isIntercompany = fd.get("isIntercompany") === "on";
-              startTransition(async () => {
-                const res = await createGroupAccountAndMap(tbId, entityAccountId, {
-                  code,
-                  name,
-                  type,
-                  isIntercompany,
-                });
-                if (!res.ok) return void toast.error(res.error);
-                toast.success(res.message);
-                onMapped(res.data!.groupAccountId, isIntercompany, {
-                  id: res.data!.groupAccountId,
-                  code,
-                  name,
-                  type,
-                  isIntercompany,
-                });
-                setCreateOpen(false);
-              });
-            }}
+        </span>
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+      {open && (
+        <div className="absolute z-50 mt-1 max-h-64 w-full min-w-72 overflow-auto rounded-md border bg-popover py-1 text-xs shadow-md">
+          <button
+            type="button"
+            className="flex w-full px-2 py-1.5 text-muted-foreground hover:bg-muted"
+            onClick={() => mapTo(null)}
           >
-            <div className="space-y-1.5">
-              <Label htmlFor="new-code">Code</Label>
-              <Input id="new-code" name="code" defaultValue={localCode} required className="font-mono" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-name">Name</Label>
-              <Input id="new-name" name="name" defaultValue={localName} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-type">Type</Label>
-              <NativeSelect id="new-type" name="type" defaultValue="asset">
-                {Object.entries(TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="isIntercompany" className="size-4 accent-primary" />
-              Intercompany account
-            </label>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {pending ? "Creating…" : "Create & map"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+            Clear
+          </button>
+          {Object.entries(TYPE_LABELS).map(([type, label]) => {
+            const rows = accounts.filter((a) => a.type === type);
+            if (!rows.length) return null;
+            return (
+              <div key={type}>
+                <div className="px-2 py-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  {label}
+                </div>
+                {rows.map((a) => {
+                  const pct = scoreById.get(a.id);
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => mapTo(a.id)}
+                      className={cn(
+                        "flex w-full items-center gap-2 px-2 py-1.5 text-start hover:bg-muted",
+                        a.id === groupAccountId && "bg-muted",
+                      )}
+                    >
+                      {pct != null && (
+                        <span className={cn("w-8 shrink-0 font-semibold tabular-nums", pctClass(pct))}>{pct}%</span>
+                      )}
+                      <span className="min-w-0 truncate">
+                        <span className="font-mono">{a.code}</span> {a.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

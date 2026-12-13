@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import ExcelJS from "exceljs";
-import { getCashFlowStatement, getLatestReport, getReconciliationMatrix } from "@/lib/reports";
+import { getLatestReport, getReconciliationMatrix } from "@/lib/reports";
 import { periodLabel } from "@/lib/format";
 import { getPeriod } from "@/lib/periods";
 import { getCurrentUser } from "@/lib/session";
@@ -13,10 +13,9 @@ export async function GET(request: Request) {
   if (!periodId) return new Response("Missing period", { status: 400 });
 
   const period = await getPeriod(current.orgId, periodId);
-  const [report, matrix, cashFlow] = await Promise.all([
+  const [report, matrix] = await Promise.all([
     getLatestReport(current.orgId, periodId, current.presentationCurrency),
     getReconciliationMatrix(current.orgId, periodId, current.presentationCurrency),
-    getCashFlowStatement(current.orgId, periodId, current.presentationCurrency),
   ]);
   if (!report) return new Response("No consolidation run for this period", { status: 404 });
 
@@ -83,22 +82,6 @@ export async function GET(request: Request) {
         disp(r.consolidated),
       ]);
       for (let c = 3; c <= headers.length; c++) row.getCell(c).numFmt = "#,##0.00;(#,##0.00)";
-    }
-  }
-
-  if (cashFlow) {
-    const ws = wb.addWorksheet("Cash flow");
-    ws.addRow([`${current.orgName} — Consolidated cash flow (indirect)`]);
-    ws.addRow([label]);
-    ws.addRow([]);
-    ws.addRow(["Line", current.presentationCurrency]);
-    ws.getRow(1).font = { bold: true, size: 14 };
-    ws.getRow(4).font = { bold: true, color: { argb: "FFFFFFFF" } };
-    ws.getRow(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F6E56" } };
-    for (const l of cashFlow.lines) {
-      const row = ws.addRow([l.label, Number(l.amount.toFixed(2))]);
-      row.getCell(2).numFmt = "#,##0.00;(#,##0.00)";
-      if (l.section === "summary") row.font = { bold: true };
     }
   }
 

@@ -4,10 +4,12 @@ import { useTransition } from "react";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/provider";
 import { verifyChain } from "./actions";
 
 export function VerifyChainButton() {
   const [pending, startTransition] = useTransition();
+  const { t } = useT();
 
   return (
     <Button
@@ -24,7 +26,7 @@ export function VerifyChainButton() {
       }
     >
       <ShieldCheck />
-      {pending ? "Verifying..." : "Verify integrity"}
+      {pending ? "…" : t("audit.verify")}
     </Button>
   );
 }

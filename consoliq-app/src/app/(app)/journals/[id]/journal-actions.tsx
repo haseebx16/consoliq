@@ -23,8 +23,10 @@ export function JournalActions({
   canSubmit,
   canReview,
   canDelete,
+  periodId,
 }: {
   journalId: string;
+  periodId: string;
   status: "draft" | "submitted" | "approved" | "rejected";
   periodOpen: boolean;
   canSubmit: boolean;
@@ -52,7 +54,7 @@ export function JournalActions({
           disabled={pending}
           onClick={() => {
             if (confirm("Delete this draft journal?")) {
-              run(() => deleteDraftJournal(journalId), () => router.push("/journals"));
+              run(() => deleteDraftJournal(journalId), () => router.push(`/journals?period=${periodId}`));
             }
           }}
         >

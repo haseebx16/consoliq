@@ -5,11 +5,8 @@ import { useRouter } from "next/navigation";
 import Decimal from "decimal.js";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAction } from "@/hooks/use-action";
 import { formatAmount } from "@/lib/format";
 import { saveJournal } from "./actions";
@@ -46,11 +43,15 @@ export function JournalForm({
   periodId,
   accounts,
   entities,
+  presentation,
   journal,
+  extraActions,
 }: {
   periodId: string;
   accounts: Account[];
   entities: Entity[];
+  presentation: string;
+  extraActions?: React.ReactNode;
   journal?: {
     id: string;
     description: string;
@@ -95,104 +96,105 @@ export function JournalForm({
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   }
 
+  const out = totals.diff.abs().gt(0.01);
+
   return (
     <form
       action={(fd) =>
         run(() => saveJournal(fd), (id) => {
-          router.push(id ? `/journals/${id}` : journal ? `/journals/${journal.id}` : "/journals");
+          const next = id ?? journal?.id;
+          router.push(next ? `/journals?period=${periodId}&id=${next}` : `/journals?period=${periodId}`);
         })
       }
-      className="space-y-6"
     >
       {journal && <input type="hidden" name="id" value={journal.id} />}
       <input type="hidden" name="periodId" value={periodId} />
       <input type="hidden" name="lineCount" value={lines.length} />
 
-      <Card className="gap-4 p-4">
-        <div className="space-y-2">
-          <Label htmlFor="description">Description</Label>
-          <Input
-            id="description"
-            name="description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Accrue group audit fee"
-            required
-          />
-        </div>
-      </Card>
+      <div className="border-b px-6 py-5">
+        <Input
+          id="description"
+          name="description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="New adjustment"
+          required
+          className="h-11 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0"
+        />
+      </div>
 
-      <Card className="gap-0 p-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-          <div>
-            <h2 className="font-semibold">Lines</h2>
-            <p className="text-xs text-muted-foreground">
-              Paste from Excel: account code, entity code, debit, credit, memo (tab-separated).
-            </p>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setLines((p) => [...p, emptyLine()])}>
-            <Plus />
-            Add line
-          </Button>
-        </div>
-        <Table
-          onPaste={(e) => {
-            const text = e.clipboardData.getData("text");
-            if (!text.includes("\t") && !text.includes("\n")) return;
-            e.preventDefault();
-            const pasted = text
-              .trim()
-              .split(/\r?\n/)
-              .map((row) => row.split("\t").map((c) => c.trim()))
-              .filter((cols) => cols.some(Boolean));
-            if (!pasted.length) return;
-            setLines((prev) => {
-              const next = [...prev];
-              for (const cols of pasted) {
-                const [codeOrName, entityCode, debit, credit, memo] = cols;
-                const account =
-                  accounts.find((a) => a.code === codeOrName) ??
-                  accounts.find((a) => a.code.toLowerCase() === codeOrName?.toLowerCase()) ??
-                  accounts.find((a) => a.name.toLowerCase() === codeOrName?.toLowerCase());
-                const entity = entities.find(
-                  (en) => en.code.toLowerCase() === (entityCode ?? "").toLowerCase(),
-                );
-                const line = emptyLine();
-                line.groupAccountId = account?.id ?? "";
-                line.entityId = entity?.id ?? "";
-                line.debit = debit && Number(debit.replace(/,/g, "")) ? debit.replace(/,/g, "") : "";
-                line.credit = credit && Number(credit.replace(/,/g, "")) ? credit.replace(/,/g, "") : "";
-                line.memo = memo ?? "";
-                next.push(line);
-              }
-              return next.filter((l, i, arr) => {
-                // drop trailing empties that were placeholders if we pasted into empty form
-                if (arr.length <= 2) return true;
-                return l.groupAccountId || l.debit || l.credit || l.memo;
-              });
+      <div
+        className="overflow-x-auto"
+        onPaste={(e) => {
+          const text = e.clipboardData.getData("text");
+          if (!text.includes("\t") && !text.includes("\n")) return;
+          e.preventDefault();
+          const pasted = text
+            .trim()
+            .split(/\r?\n/)
+            .map((row) => row.split("\t").map((c) => c.trim()))
+            .filter((cols) => cols.some(Boolean));
+          if (!pasted.length) return;
+          setLines((prev) => {
+            const next = [...prev];
+            for (const cols of pasted) {
+              const [codeOrName, entityCode, debit, credit, memo] = cols;
+              const account =
+                accounts.find((a) => a.code === codeOrName) ??
+                accounts.find((a) => a.code.toLowerCase() === codeOrName?.toLowerCase()) ??
+                accounts.find((a) => a.name.toLowerCase() === codeOrName?.toLowerCase());
+              const entity = entities.find((en) => en.code.toLowerCase() === (entityCode ?? "").toLowerCase());
+              const line = emptyLine();
+              line.groupAccountId = account?.id ?? "";
+              line.entityId = entity?.id ?? "";
+              line.debit = debit && Number(debit.replace(/,/g, "")) ? debit.replace(/,/g, "") : "";
+              line.credit = credit && Number(credit.replace(/,/g, "")) ? credit.replace(/,/g, "") : "";
+              line.memo = memo ?? "";
+              next.push(line);
+            }
+            return next.filter((l, _, arr) => {
+              if (arr.length <= 2) return true;
+              return l.groupAccountId || l.debit || l.credit || l.memo;
             });
-          }}
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead className="ps-4">Group account</TableHead>
-              <TableHead className="w-40">Entity (optional)</TableHead>
-              <TableHead className="w-32 text-right">Debit</TableHead>
-              <TableHead className="w-32 text-right">Credit</TableHead>
-              <TableHead>Memo</TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+          });
+        }}
+      >
+        <table className="w-full min-w-[720px] text-sm">
+          <thead>
+            <tr className="border-b text-left text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <th className="w-28 px-6 py-3 font-medium">Entity</th>
+              <th className="w-56 px-3 py-3 font-medium">Account</th>
+              <th className="w-[40%] min-w-64 px-3 py-3 font-medium">Description</th>
+              <th className="w-32 px-3 py-3 text-right font-medium">Debit</th>
+              <th className="w-32 px-3 py-3 text-right font-medium">Credit</th>
+              <th className="w-12 px-3 py-3" />
+            </tr>
+          </thead>
+          <tbody>
             {lines.map((l, i) => (
-              <TableRow key={l.key}>
-                <TableCell className="ps-4">
+              <tr key={l.key} className="border-b last:border-0">
+                <td className="px-6 py-3 align-middle">
+                  <NativeSelect
+                    name={`line_${i}_entity`}
+                    value={l.entityId}
+                    onChange={(e) => update(l.key, { entityId: e.target.value })}
+                    className="w-24"
+                  >
+                    <option value="">Group</option>
+                    {entities.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.code}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </td>
+                <td className="px-3 py-3 align-middle">
                   <NativeSelect
                     name={`line_${i}_account`}
                     value={l.groupAccountId}
                     onChange={(e) => update(l.key, { groupAccountId: e.target.value })}
                     required
-                    className="w-full min-w-56"
+                    className="w-full"
                   >
                     <option value="">Select account…</option>
                     {Object.entries(TYPE_LABELS).map(([type, label]) => (
@@ -207,84 +209,81 @@ export function JournalForm({
                       </optgroup>
                     ))}
                   </NativeSelect>
-                </TableCell>
-                <TableCell>
-                  <NativeSelect
-                    name={`line_${i}_entity`}
-                    value={l.entityId}
-                    onChange={(e) => update(l.key, { entityId: e.target.value })}
-                    className="w-full"
-                  >
-                    <option value="">Group</option>
-                    {entities.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.code}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </TableCell>
-                <TableCell>
+                </td>
+                <td className="px-3 py-3 align-middle">
+                  <Input
+                    name={`line_${i}_memo`}
+                    value={l.memo}
+                    onChange={(e) => update(l.key, { memo: e.target.value })}
+                    placeholder="Optional"
+                    className="min-w-64 w-full"
+                  />
+                </td>
+                <td className="px-3 py-3 align-middle">
                   <Input
                     name={`line_${i}_debit`}
                     value={l.debit}
                     onChange={(e) => update(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })}
                     className="text-right tabular-nums"
                     inputMode="decimal"
+                    placeholder="0"
                   />
-                </TableCell>
-                <TableCell>
+                </td>
+                <td className="px-3 py-3 align-middle">
                   <Input
                     name={`line_${i}_credit`}
                     value={l.credit}
                     onChange={(e) => update(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })}
                     className="text-right tabular-nums"
                     inputMode="decimal"
+                    placeholder="0"
                   />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    name={`line_${i}_memo`}
-                    value={l.memo}
-                    onChange={(e) => update(l.key, { memo: e.target.value })}
-                  />
-                </TableCell>
-                <TableCell>
+                </td>
+                <td className="px-3 py-3 align-middle">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    disabled={lines.length <= 2}
-                    onClick={() => setLines((p) => p.filter((x) => x.key !== l.key))}
+                    className="text-muted-foreground hover:text-destructive"
+                    disabled={lines.length <= 1}
+                    onClick={() => setLines((p) => (p.length <= 1 ? p : p.filter((x) => x.key !== l.key)))}
+                    aria-label="Remove line"
                   >
                     <Trash2 />
                   </Button>
-                </TableCell>
-              </TableRow>
+                </td>
+              </tr>
             ))}
-            <TableRow className="bg-muted/40 font-medium">
-              <TableCell colSpan={2} className="ps-4">
-                Totals
-                {!totals.diff.isZero() && (
-                  <span className="ms-2 text-xs font-normal text-destructive">
-                    Out by {formatAmount(totals.diff.abs())}
-                  </span>
-                )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{formatAmount(totals.dr)}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatAmount(totals.cr)}</TableCell>
-              <TableCell colSpan={2} />
-            </TableRow>
-          </TableBody>
-        </Table>
-      </Card>
+            <tr className="bg-muted/40">
+              <td colSpan={3} className="px-6 py-4 font-medium">
+                Total ({presentation})
+              </td>
+              <td className="px-3 py-4 text-right font-semibold tabular-nums">{formatAmount(totals.dr)}</td>
+              <td className="px-3 py-4 text-right font-semibold tabular-nums">{formatAmount(totals.cr)}</td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || totals.diff.abs().gt(0.01)}>
-          {pending ? "Saving..." : "Save draft"}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {out && (
+            <span className="rounded-full bg-destructive/10 px-3 py-1 text-xs font-medium text-destructive">
+              Out of balance by {formatAmount(totals.diff.abs())}
+            </span>
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={() => setLines((p) => [...p, emptyLine()])}>
+            <Plus />
+            Add line
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {extraActions}
+          <Button type="submit" disabled={pending || out}>
+            {pending ? "Saving..." : "Save draft"}
+          </Button>
+        </div>
       </div>
     </form>
   );

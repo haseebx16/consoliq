@@ -1,20 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { AlertTriangle, CheckCircle2, Plus, Search, Trash2 } from "lucide-react";
+import { Search } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatAmount } from "@/lib/format";
-import {
-  addTbLine,
-  deleteTbLine,
-  setLinePartner,
-  updateTbLine,
-} from "../actions";
-import { MapAccountCell } from "../map-account-cell";
+import { updateTbLine } from "../actions";
 
 type Line = {
   id: string;
@@ -30,7 +23,6 @@ type Line = {
   groupIsIc: boolean;
 };
 type Account = { id: string; code: string; name: string; type: string; isIntercompany: boolean };
-type Partner = { id: string; code: string; name: string };
 
 function moneyDisplay(v: string) {
   return Number(v) ? String(Number(v)) : "";
@@ -38,42 +30,30 @@ function moneyDisplay(v: string) {
 
 export function LinesTable({
   tbId,
-  editable,
   canEditValues,
   lines: initialLines,
   accounts,
-  partners,
 }: {
   tbId: string;
-  editable: boolean;
+  editable?: boolean;
   canEditValues: boolean;
   lines: Line[];
   accounts: Account[];
-  partners: Partner[];
+  partners?: { id: string; code: string; name: string }[];
 }) {
-  const [filter, setFilter] = useState<"all" | "unmapped" | "ic">("all");
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState(initialLines);
-  const [chart, setChart] = useState(accounts);
   const [pending, startTransition] = useTransition();
-  const accountById = useMemo(() => new Map(chart.map((a) => [a.id, a])), [chart]);
+  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
   useEffect(() => {
     setLines(initialLines);
   }, [initialLines]);
 
-  useEffect(() => {
-    setChart(accounts);
-  }, [accounts]);
-
   const visible = lines.filter((l) => {
-    if (filter === "unmapped" && l.groupAccountId) return false;
-    if (filter === "ic" && !l.partnerId && !l.groupIsIc) return false;
-    if (query) {
-      const q = query.toLowerCase();
-      return l.code.toLowerCase().includes(q) || l.name.toLowerCase().includes(q);
-    }
-    return true;
+    if (!query) return true;
+    const q = query.toLowerCase();
+    return l.code.toLowerCase().includes(q) || l.name.toLowerCase().includes(q);
   });
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) =>
@@ -97,66 +77,20 @@ export function LinesTable({
             ? moneyDisplay(line.debit)
             : moneyDisplay(line.credit);
     if (value === current) return;
-    run(() =>
-      updateTbLine(tbId, line.id, {
-        [field]: value,
-      }),
-    );
+    run(() => updateTbLine(tbId, line.id, { [field]: value }));
   }
-
-  const unmappedCount = lines.filter((l) => !l.groupAccountId).length;
-  const icCount = lines.filter((l) => l.partnerId || l.groupIsIc).length;
-  const canEditGrid = editable && canEditValues;
 
   return (
     <Card className="gap-0 p-0">
       <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <div className="flex rounded-lg bg-muted p-0.5 text-sm">
-          {(
-            [
-              ["all", `All (${lines.length})`],
-              ["unmapped", `Unmapped (${unmappedCount})`],
-              ["ic", `Intercompany (${icCount})`],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setFilter(key)}
-              className={`rounded-md px-3 py-1 transition-colors ${
-                filter === key ? "bg-background font-medium shadow-xs" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {lines.length} line{lines.length === 1 ? "" : "s"}
+        </p>
         <div className="relative ms-auto w-64">
           <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search accounts" className="ps-8" />
         </div>
-        {canEditGrid && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
-                const res = await addTbLine(tbId, { code: "NEW", name: "New account", debit: "0", credit: "0" });
-                return res;
-              })
-            }
-          >
-            <Plus />
-            Add row
-          </Button>
-        )}
       </div>
-      {canEditGrid && (
-        <p className="border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-          Edit cells like a spreadsheet — change code, name, debit or credit and tab away to save. No need to re-upload the Excel file.
-        </p>
-      )}
       <div className={pending ? "pointer-events-none opacity-70" : ""}>
         <Table>
           <TableHeader>
@@ -165,32 +99,24 @@ export function LinesTable({
               <TableHead>Local account</TableHead>
               <TableHead className="w-32 text-right">Debit</TableHead>
               <TableHead className="w-32 text-right">Credit</TableHead>
-              <TableHead className="w-40">IC partner</TableHead>
-              <TableHead className="w-96">Map to group account</TableHead>
-              <TableHead className="w-16" />
+              <TableHead className="w-32">IC partner</TableHead>
+              <TableHead>Group account</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                   Nothing to show.
                 </TableCell>
               </TableRow>
             )}
             {visible.map((l) => {
               const ga = l.groupAccountId ? accountById.get(l.groupAccountId) : undefined;
-              const warning = !l.groupAccountId
-                ? "Not mapped"
-                : l.groupIsIc && !l.partnerId
-                  ? "Intercompany account needs a partner entity"
-                  : l.partnerId && !l.groupIsIc
-                    ? "Has a partner but is mapped to a non-intercompany account"
-                    : null;
               return (
-                <TableRow key={l.id} className={!l.groupAccountId ? "bg-amber-50/60" : ""}>
+                <TableRow key={l.id}>
                   <TableCell className="ps-4">
-                    {canEditGrid ? (
+                    {canEditValues ? (
                       <Input
                         className="h-7 font-mono text-xs"
                         defaultValue={l.code}
@@ -205,7 +131,7 @@ export function LinesTable({
                     )}
                   </TableCell>
                   <TableCell>
-                    {canEditGrid ? (
+                    {canEditValues ? (
                       <Input
                         className="h-7"
                         defaultValue={l.name}
@@ -220,7 +146,7 @@ export function LinesTable({
                     )}
                   </TableCell>
                   <TableCell>
-                    {canEditGrid ? (
+                    {canEditValues ? (
                       <Input
                         className="h-7 text-right tabular-nums"
                         inputMode="decimal"
@@ -233,11 +159,13 @@ export function LinesTable({
                         }}
                       />
                     ) : (
-                      <span className="block text-right tabular-nums">{Number(l.debit) ? formatAmount(l.debit) : ""}</span>
+                      <span className="block text-right tabular-nums">
+                        {Number(l.debit) ? formatAmount(l.debit) : ""}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>
-                    {canEditGrid ? (
+                    {canEditValues ? (
                       <Input
                         className="h-7 text-right tabular-nums"
                         inputMode="decimal"
@@ -250,75 +178,20 @@ export function LinesTable({
                         }}
                       />
                     ) : (
-                      <span className="block text-right tabular-nums">{Number(l.credit) ? formatAmount(l.credit) : ""}</span>
+                      <span className="block text-right tabular-nums">
+                        {Number(l.credit) ? formatAmount(l.credit) : ""}
+                      </span>
                     )}
                   </TableCell>
+                  <TableCell className="font-mono text-xs">{l.partnerCode ?? "—"}</TableCell>
                   <TableCell>
-                    {editable ? (
-                      <select
-                        className="h-7 w-full rounded-md border bg-transparent px-1.5 text-xs"
-                        value={l.partnerId ?? ""}
-                        onChange={(e) => {
-                          const partnerId = e.target.value || null;
-                          patchLocal(l.id, {
-                            partnerId,
-                            partnerCode: partners.find((p) => p.id === partnerId)?.code ?? null,
-                          });
-                          run(() => setLinePartner(tbId, l.id, partnerId));
-                        }}
-                      >
-                        <option value="">—</option>
-                        {partners.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.code}
-                          </option>
-                        ))}
-                      </select>
+                    {ga ? (
+                      <span className="text-sm">
+                        <span className="font-mono text-xs text-muted-foreground">{ga.code}</span> {ga.name}
+                      </span>
                     ) : (
-                      <span className="font-mono text-xs">{l.partnerCode ?? "—"}</span>
+                      <span className="text-sm text-muted-foreground">Map on Account mapping</span>
                     )}
-                  </TableCell>
-                  <TableCell>
-                    <MapAccountCell
-                      tbId={tbId}
-                      entityAccountId={l.accountId}
-                      localCode={l.code}
-                      localName={l.name}
-                      groupAccountId={l.groupAccountId}
-                      accounts={chart}
-                      editable={editable}
-                      onMapped={(groupAccountId, groupIsIc, extra) => {
-                        if (extra) setChart((prev) => (prev.some((a) => a.id === extra.id) ? prev : [...prev, extra]));
-                        patchLocal(l.id, { groupAccountId, groupIsIc });
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      {warning ? (
-                        <span title={warning}>
-                          <AlertTriangle className="size-4 text-amber-500" />
-                        </span>
-                      ) : (
-                        <CheckCircle2 className="size-4 text-primary" />
-                      )}
-                      {canEditGrid && (
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={pending}
-                          onClick={() => {
-                            if (confirm(`Remove account ${l.code}?`)) {
-                              setLines((prev) => prev.filter((x) => x.id !== l.id));
-                              run(() => deleteTbLine(tbId, l.id));
-                            }
-                          }}
-                        >
-                          <Trash2 />
-                        </Button>
-                      )}
-                    </div>
                   </TableCell>
                 </TableRow>
               );
@@ -326,11 +199,6 @@ export function LinesTable({
           </TableBody>
         </Table>
       </div>
-      {accounts.length === 0 && (
-        <p className="border-t px-4 py-3 text-sm text-amber-700">
-          The group chart of accounts is empty. Set it up under Chart of accounts before mapping.
-        </p>
-      )}
     </Card>
   );
 }

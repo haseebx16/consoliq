@@ -13,6 +13,7 @@ import { getDataPipeline, type IngestMethod, type PipelineEntity } from "@/lib/d
 import { formatDateTime, periodLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 
 function methodBadge(method: IngestMethod) {
@@ -35,6 +36,7 @@ export default async function DataPipelinePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage("reports.view");
+  const { t } = await getT();
   const params = await searchParams;
   const { periods, selected } = await resolvePeriod(current.orgId, params.period);
   const canUpload = can(current.role, "tb.upload");
@@ -43,9 +45,9 @@ export default async function DataPipelinePage({
     return (
       <>
         <PageHeader
-          eyebrow="Setup & data"
-          title="Data pipeline"
-          description="How trial balances land in ConsoliQ — file upload and API push into one common store."
+          eyebrow={t("nav.setup")}
+          title={t("pages.pipelineTitle")}
+          description={t("pages.pipelineDesc")}
         />
         <NoPeriod />
       </>
@@ -60,9 +62,9 @@ export default async function DataPipelinePage({
   return (
     <>
       <PageHeader
-        eyebrow="Setup & data"
-        title="Data pipeline"
-        description="Ingest from file or API, validate and map local accounts, then load into the common trial-balance store for close."
+        eyebrow={t("nav.setup")}
+        title={t("pages.pipelineTitle")}
+        description={t("pages.pipelineDesc")}
         actions={
           <>
             <a

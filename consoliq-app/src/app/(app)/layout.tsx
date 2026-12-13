@@ -1,113 +1,105 @@
 import { requirePage, type CurrentUser } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { AppSidebar, type NavItem } from "@/components/app-sidebar";
+import { getT } from "@/i18n/get-locale";
 
-const NAV: (NavItem & { show: (c: CurrentUser) => boolean })[] = [
-  // Overview
-  { href: "/dashboard", label: "Home", icon: "dashboard", section: "Overview", show: () => true },
-
-  // Setup & data
+const NAV: (Omit<NavItem, "label" | "section"> & { labelKey: string; sectionKey: string; show: (c: CurrentUser) => boolean })[] = [
+  { href: "/dashboard", labelKey: "nav.home", icon: "dashboard", sectionKey: "nav.overview", show: () => true },
   {
     href: "/data-pipeline",
-    label: "Data pipeline",
+    labelKey: "nav.pipeline",
     icon: "pipeline",
-    section: "Setup & data",
+    sectionKey: "nav.setup",
     show: (c) => can(c.role, "reports.view"),
   },
-  { href: "/entities", label: "Entities & ownership", icon: "entities", section: "Setup & data", show: () => true },
+  { href: "/entities", labelKey: "nav.entities", icon: "entities", sectionKey: "nav.setup", show: () => true },
   {
     href: "/trial-balances",
-    label: "Trial balances",
+    labelKey: "nav.trialBalances",
     icon: "trialBalances",
-    section: "Setup & data",
+    sectionKey: "nav.setup",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/accounts",
-    label: "Account mapping",
+    labelKey: "nav.accounts",
     icon: "accounts",
-    section: "Setup & data",
+    sectionKey: "nav.setup",
     show: (c) => can(c.role, "reports.view"),
   },
-  { href: "/periods", label: "Periods", icon: "periods", section: "Setup & data", show: () => true },
-
-  // Close process
   {
     href: "/fx",
-    label: "Currency translation",
+    labelKey: "nav.fx",
     icon: "fx",
-    section: "Close process",
+    sectionKey: "nav.close",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/intercompany",
-    label: "Intercompany",
+    labelKey: "nav.intercompany",
     icon: "intercompany",
-    section: "Close process",
+    sectionKey: "nav.close",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/journals",
-    label: "Adjustments",
+    labelKey: "nav.journals",
     icon: "journals",
-    section: "Close process",
+    sectionKey: "nav.close",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/review",
-    label: "Review & approval",
+    labelKey: "nav.review",
     icon: "review",
-    section: "Close process",
+    sectionKey: "nav.close",
     show: (c) => can(c.role, "tb.review") || can(c.role, "journal.review"),
   },
-
-  // Output
   {
     href: "/consolidation",
-    label: "Consolidation report",
+    labelKey: "nav.consolidation",
     icon: "consolidation",
-    section: "Output",
+    sectionKey: "nav.output",
     show: (c) => can(c.role, "reports.view"),
   },
   {
     href: "/reports",
-    label: "Financial statements",
+    labelKey: "nav.reports",
     icon: "reports",
-    section: "Output",
+    sectionKey: "nav.output",
     show: (c) => can(c.role, "reports.view"),
   },
-
-  // Governance
   {
     href: "/users",
-    label: "Users & roles",
+    labelKey: "nav.users",
     icon: "users",
-    section: "Governance",
+    sectionKey: "nav.governance",
     show: (c) => can(c.role, "users.manage"),
   },
   {
     href: "/integrations",
-    label: "Integrations & API",
+    labelKey: "nav.integrations",
     icon: "integrations",
-    section: "Governance",
+    sectionKey: "nav.governance",
     show: (c) => can(c.role, "users.manage"),
   },
   {
     href: "/audit",
-    label: "Security & audit",
+    labelKey: "nav.audit",
     icon: "audit",
-    section: "Governance",
+    sectionKey: "nav.governance",
     show: (c) => can(c.role, "audit.view"),
   },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const current = await requirePage();
-  const items: NavItem[] = NAV.filter((n) => n.show(current)).map(({ href, label, icon, section }) => ({
+  const { t } = await getT();
+  const items: NavItem[] = NAV.filter((n) => n.show(current)).map(({ href, labelKey, icon, sectionKey }) => ({
     href,
-    label,
+    label: t(labelKey),
     icon,
-    section,
+    section: t(sectionKey),
   }));
 
   return (

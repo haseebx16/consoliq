@@ -41,7 +41,7 @@ export function CreateTokenDialog() {
             <DialogDescription>
               {secret
                 ? "This is the only time the full token is shown."
-                : "Tokens authenticate Power BI pulls and TB intake."}
+                : "This token can only GET reports. It cannot post data."}
             </DialogDescription>
           </DialogHeader>
 
@@ -79,14 +79,7 @@ export function CreateTokenDialog() {
                 <Label htmlFor="name">Name</Label>
                 <Input id="name" name="name" placeholder="Power BI production" required />
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="reportsRead" defaultChecked className="size-4" />
-                reports.read — GET /api/v1/reports
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="tbWrite" className="size-4" />
-                tb.write — POST /api/v1/trial-balances
-              </label>
+              <p className="text-sm text-muted-foreground">Scope is reports.read — GET /api/v1/reports only.</p>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                   Cancel

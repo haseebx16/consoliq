@@ -30,7 +30,7 @@ export function MappingRowControls({
 
   return (
     <>
-      <TableCell className="min-w-72">
+      <TableCell className="min-w-80">
         <MapAccountCell
           tbId={tbId}
           entityAccountId={entityAccountId}

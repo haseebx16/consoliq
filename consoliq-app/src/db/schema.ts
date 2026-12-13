@@ -306,6 +306,8 @@ export const trialBalanceLines = pgTable(
 
 /* ---------------------------------- FX ---------------------------------- */
 
+export const fxSourceEnum = pgEnum("fx_source", ["manual", "auto"]);
+
 export const fxRates = pgTable(
   "fx_rates",
   {
@@ -320,9 +322,34 @@ export const fxRates = pgTable(
     closing: rate("closing").notNull(),
     average: rate("average").notNull(),
     historical: rate("historical").notNull(),
+    source: fxSourceEnum("source").default("manual").notNull(),
+    provider: text("provider"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("fx_period_ccy_uq").on(t.periodId, t.currency)],
+);
+
+export const fxRateLogs = pgTable(
+  "fx_rate_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    currency: char("currency", { length: 3 }).notNull(),
+    source: fxSourceEnum("source").notNull(),
+    provider: text("provider"),
+    closing: rate("closing").notNull(),
+    average: rate("average").notNull(),
+    historical: rate("historical").notNull(),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("fx_rate_log_period_idx").on(t.periodId, t.createdAt)],
 );
 
 /* ---------------------------------- Journals ---------------------------------- */
@@ -453,7 +480,7 @@ export const apiTokens = pgTable(
     tokenHash: text("token_hash").notNull(),
     /** Prefix shown in the UI for identification. */
     tokenPrefix: text("token_prefix").notNull(),
-    /** scopes: reports.read, tb.write */
+    /** scopes: reports.read, tb.write, fx.write */
     scopes: text("scopes").array().notNull(),
     createdBy: text("created_by")
       .notNull()

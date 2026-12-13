@@ -5,13 +5,14 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 import { formatDateTime } from "@/lib/format";
 import { CreateUserDialog, UserRowActions } from "./user-dialogs";
 
 export default async function UsersPage() {
   const current = await requirePage("users.manage");
+  const { t } = await getT();
 
   const [members, entityRows, access] = await Promise.all([
     db
@@ -46,9 +47,9 @@ export default async function UsersPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Administration"
-        title="Users & roles"
-        description="Create accounts, assign roles and restrict preparers to their entities. Role changes sign the user out."
+        eyebrow={t("pages.adminEyebrow")}
+        title={t("pages.usersTitle")}
+        description={t("pages.usersDesc")}
         actions={<CreateUserDialog entities={entityRows} />}
       />
       <Card className="p-0">
@@ -76,7 +77,7 @@ export default async function UsersPage() {
                     <div className="text-xs text-muted-foreground">{m.email}</div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="secondary">{ROLE_LABELS[m.role]}</Badge>
+                    <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>
                   </TableCell>
                   <TableCell className="text-sm">
                     {m.role === "preparer" ? (

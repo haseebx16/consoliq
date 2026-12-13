@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import Decimal from "decimal.js";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { fxRates } from "@/db/schema";
-import { writeAudit } from "@/lib/audit";
+import { entities } from "@/db/schema";
 import { runAction, UserError, type ActionResult } from "@/lib/action";
-import { periodLabel } from "@/lib/format";
+import { persistFxRates } from "@/lib/fx-persist";
+import { autoRatesForPeriod } from "@/lib/fx-rates";
 import { assertPeriodOpen } from "@/lib/periods";
 import { requireAction } from "@/lib/session";
 
@@ -48,22 +49,32 @@ export async function saveFxRates(formData: FormData): Promise<ActionResult> {
     );
     if (!rows.length) throw new UserError("No currencies to save.");
 
-    await db.transaction(async (tx) => {
-      for (const r of rows) {
-        await tx
-          .insert(fxRates)
-          .values({ orgId: current.orgId, periodId, ...r })
-          .onConflictDoUpdate({
-            target: [fxRates.periodId, fxRates.currency],
-            set: { closing: r.closing, average: r.average, historical: r.historical },
-          });
-      }
-      await writeAudit(
-        current,
-        { action: "fx.saved", targetType: "period", targetId: periodId, details: { period: periodLabel(period), rates: rows } },
-        tx,
-      );
-    });
+    await persistFxRates({ actor: current, period, rows, source: "manual" });
     revalidatePath("/fx");
   }, "FX rates saved");
+}
+
+export async function autoFillLatestFxRates(periodId: string): Promise<ActionResult> {
+  return runAction(async () => {
+    const current = await requireAction("fx.manage");
+    const period = await assertPeriodOpen(current.orgId, periodId);
+
+    const entityRows = await db
+      .select({ currency: entities.functionalCurrency })
+      .from(entities)
+      .where(and(eq(entities.orgId, current.orgId), eq(entities.active, true)));
+    const currencies = [...new Set(entityRows.map((e) => e.currency))]
+      .filter((c) => c !== current.presentationCurrency)
+      .sort();
+    if (!currencies.length) throw new UserError("No foreign currencies to fill.");
+
+    const rows = await autoRatesForPeriod({
+      currencies,
+      presentation: current.presentationCurrency,
+      year: period.year,
+      month: period.month,
+    });
+    await persistFxRates({ actor: current, period, rows, source: "auto" });
+    revalidatePath("/fx");
+  }, "Latest market rates applied");
 }

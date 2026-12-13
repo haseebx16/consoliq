@@ -5,10 +5,18 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useT } from "@/i18n/provider";
 import { useAction } from "@/hooks/use-action";
-import { saveFxRates } from "./actions";
+import { autoFillLatestFxRates, saveFxRates } from "./actions";
 
-type Row = { currency: string; entities: string[]; closing: string; average: string; historical: string };
+type Row = {
+  currency: string;
+  entities: string[];
+  closing: string;
+  average: string;
+  historical: string;
+  source: "manual" | "auto" | null;
+};
 
 export function FxForm({
   periodId,
@@ -22,6 +30,7 @@ export function FxForm({
   editable: boolean;
 }) {
   const { pending, run } = useAction();
+  const { t } = useT();
   const missing = rows.filter((r) => !r.closing).length;
 
   return (
@@ -36,7 +45,7 @@ export function FxForm({
               <TableHead>Closing rate</TableHead>
               <TableHead>Average rate</TableHead>
               <TableHead>Historical rate</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>Source</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -72,22 +81,42 @@ export function FxForm({
                   </TableCell>
                 ))}
                 <TableCell>
-                  {r.closing ? <Badge>Entered</Badge> : <Badge variant="destructive">Missing</Badge>}
+                  {!r.closing ? (
+                    <Badge variant="destructive">Missing</Badge>
+                  ) : r.source === "auto" ? (
+                    <Badge>Auto</Badge>
+                  ) : (
+                    <Badge variant="outline">Manual</Badge>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-        <div className="flex items-center justify-between border-t px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
           <p className="text-sm text-muted-foreground">
-            {missing ? `${missing} currenc${missing === 1 ? "y" : "ies"} missing rates` : "All rates entered for this period"}
+            {missing
+              ? missing === 1
+                ? t("fx.missingOne")
+                : t("fx.missing", { n: missing })
+              : t("fx.allEntered")}
           </p>
           {editable ? (
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving..." : "Save rates"}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => run(() => autoFillLatestFxRates(periodId))}
+              >
+                {pending ? t("fx.fetching") : t("fx.autoFill")}
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? t("fx.saving") : t("fx.save")}
+              </Button>
+            </div>
           ) : (
-            <span className="text-sm text-muted-foreground">Read only</span>
+            <span className="text-sm text-muted-foreground">{t("common.readOnly")}</span>
           )}
         </div>
       </Card>

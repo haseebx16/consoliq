@@ -8,11 +8,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 import { CreateTokenDialog, RevokeTokenButton } from "./token-controls";
 
 export default async function IntegrationsPage() {
   const current = await requirePage("users.manage");
+  const { t } = await getT();
   const tokens = await db
     .select()
     .from(apiTokens)
@@ -22,36 +24,24 @@ export default async function IntegrationsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Administration"
-        title="Integrations & API"
-        description="Bearer tokens for Power BI / Qlik report pulls and ERP trial-balance intake. One instance per customer."
+        eyebrow={t("pages.adminEyebrow")}
+        title={t("pages.integrationsTitle")}
+        description={t("pages.integrationsDesc")}
         actions={can(current.role, "users.manage") && <CreateTokenDialog />}
       />
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Reporting API</CardTitle>
-            <CardDescription>Read consolidated figures into any BI tool.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 font-mono text-xs text-muted-foreground">
-            <p>GET /api/v1/reports?period=2026-01&amp;view=recon</p>
-            <p>views: bs | pl | recon | cf</p>
-            <p>Authorization: Bearer cq_…</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Trial balance intake</CardTitle>
-            <CardDescription>JSON lines from ERP middleware (Excel upload still available).</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 font-mono text-xs text-muted-foreground">
-            <p>POST /api/v1/trial-balances</p>
-            <p>{`{ entityCode, period, lines: [{ code, debit, credit }] }`}</p>
-            <p>Scope: tb.write</p>
-          </CardContent>
-        </Card>
-      </div>
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="text-lg">Reporting API</CardTitle>
+          <CardDescription>Read consolidated figures into any BI tool. GET only.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2 font-mono text-xs text-muted-foreground">
+          <p>GET /api/v1/reports?period=2026-01&amp;view=recon</p>
+          <p>views: bs | pl | recon | cf</p>
+          <p>Authorization: Bearer cq_…</p>
+          <p>Scope: reports.read</p>
+        </CardContent>
+      </Card>
 
       <Card className="p-0">
         <Table>

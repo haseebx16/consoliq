@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   Building2,
-  CalendarRange,
   ArrowLeftRight,
   ClipboardCheck,
   Coins,
@@ -22,14 +21,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { useT } from "@/i18n/provider";
 import { authClient } from "@/lib/auth-client";
-import { ROLE_LABELS } from "@/lib/permissions";
 import type { Role } from "@/db/schema";
 
 const ICONS = {
   dashboard: LayoutDashboard,
   entities: Building2,
-  periods: CalendarRange,
   accounts: BookOpen,
   pipeline: Workflow,
   trialBalances: FileSpreadsheet,
@@ -66,6 +65,7 @@ export function AppSidebar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t, locale } = useT();
   const sections = [...new Set(items.map((i) => i.section))];
 
   async function signOut() {
@@ -79,7 +79,7 @@ export function AppSidebar({
       <div className="px-5 pt-5 pb-4">
         <Brand inverted />
         <div className="mt-4 rounded-lg border border-sidebar-border bg-sidebar-accent/60 px-3 py-2">
-          <p className="text-[10px] font-medium tracking-wider text-sidebar-foreground/50 uppercase">Group</p>
+          <p className="text-[10px] font-medium tracking-wider text-sidebar-foreground/50 uppercase">{t("nav.group")}</p>
           <p className="truncate text-sm font-medium text-sidebar-accent-foreground">{orgName}</p>
         </div>
       </div>
@@ -87,7 +87,7 @@ export function AppSidebar({
       <nav className="scrollbar-sidebar flex-1 space-y-5 overflow-y-auto px-3 py-1">
         {sections.map((section) => (
           <div key={section}>
-            <p className="px-3 pb-2 text-[10px] font-semibold tracking-wider text-sidebar-foreground/40 uppercase">
+            <p className={`px-3 pb-2 text-[10px] font-semibold text-sidebar-foreground/40 ${locale === "ar" ? "" : "tracking-wider uppercase"}`}>
               {section}
             </p>
             <div className="space-y-0.5">
@@ -119,18 +119,19 @@ export function AppSidebar({
         ))}
       </nav>
 
-      <div className="border-t border-sidebar-border p-3">
+      <div className="border-t border-sidebar-border p-3 space-y-2">
+        <LanguageSwitcher inverted />
         <div className="flex items-center gap-3 rounded-lg px-2 py-2">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground">
             {initials(user.name)}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-sidebar-accent-foreground">{user.name}</p>
-            <p className="truncate text-xs text-sidebar-foreground/60">{ROLE_LABELS[user.role]}</p>
+            <p className="truncate text-xs text-sidebar-foreground/60">{t(`roles.${user.role}`)}</p>
           </div>
           <button
             onClick={signOut}
-            title="Sign out"
+            title={t("nav.signOut")}
             className="rounded-md p-2 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           >
             <LogOut className="size-4" />

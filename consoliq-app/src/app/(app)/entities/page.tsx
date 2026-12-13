@@ -9,12 +9,14 @@ import { buildGroupTree, flattenTree } from "@/lib/group";
 import { formatPct } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { canAccessEntity, requirePage } from "@/lib/session";
+import { getT } from "@/i18n/get-locale";
 import { EntityActions, EntityDialog, OrgSettingsDialog, type EntityOption } from "./entity-dialog";
 
 const METHOD_LABELS = { full: "Full", proportional: "Proportional", equity: "Equity" } as const;
 
 export default async function EntitiesPage() {
   const current = await requirePage();
+  const { t } = await getT();
   const canManage = can(current.role, "structure.manage");
 
   const rows = await db.select().from(entities).where(eq(entities.orgId, current.orgId));
@@ -25,9 +27,9 @@ export default async function EntitiesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Setup"
-        title="Group structure"
-        description="Edit the consolidation group, parent company, intermediate holdings, and subsidiaries — ownership and consolidation method for each."
+        eyebrow={t("pages.setupEyebrow")}
+        title={t("pages.entitiesTitle")}
+        description={t("pages.entitiesDesc")}
         actions={
           canManage && (
             <>

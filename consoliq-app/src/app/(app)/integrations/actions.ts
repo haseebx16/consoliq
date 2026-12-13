@@ -12,8 +12,6 @@ import { requireAction } from "@/lib/session";
 
 const createSchema = z.object({
   name: z.string().trim().min(2).max(80),
-  reportsRead: z.coerce.boolean().optional(),
-  tbWrite: z.coerce.boolean().optional(),
 });
 
 export async function createApiToken(
@@ -23,13 +21,8 @@ export async function createApiToken(
     const current = await requireAction("users.manage");
     const input = createSchema.parse({
       name: formData.get("name"),
-      reportsRead: formData.get("reportsRead") === "on",
-      tbWrite: formData.get("tbWrite") === "on",
     });
-    const scopes: string[] = [];
-    if (input.reportsRead !== false) scopes.push("reports.read");
-    if (input.tbWrite) scopes.push("tb.write");
-    if (!scopes.length) throw new UserError("Select at least one scope.");
+    const scopes = ["reports.read"];
 
     const minted = mintApiToken();
     const [created] = await db

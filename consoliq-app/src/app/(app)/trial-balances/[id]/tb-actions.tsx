@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, RotateCcw, Send, Wand2, X } from "lucide-react";
+import { Check, RotateCcw, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,15 +13,13 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAction } from "@/hooks/use-action";
-import { autoMapByCode, reopenTrialBalance, reviewTrialBalance, submitTrialBalance } from "../actions";
-import { AiMapButton } from "./ai-map-dialog";
+import { reopenTrialBalance, reviewTrialBalance, submitTrialBalance } from "../actions";
 
 export function TbActions({
   tbId,
   status,
   periodOpen,
   canSubmit,
-  canMap,
   canReview,
   unmapped,
 }: {
@@ -29,7 +27,6 @@ export function TbActions({
   status: "draft" | "submitted" | "approved" | "rejected";
   periodOpen: boolean;
   canSubmit: boolean;
-  canMap: boolean;
   canReview: boolean;
   unmapped: number;
 }) {
@@ -41,17 +38,12 @@ export function TbActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {canMap && unmapped > 0 && (
-        <>
-          <Button variant="outline" disabled={pending} onClick={() => run(() => autoMapByCode(tbId))}>
-            <Wand2 />
-            Map matching codes
-          </Button>
-          <AiMapButton tbId={tbId} disabled={pending} />
-        </>
-      )}
       {canSubmit && (
-        <Button disabled={pending || unmapped > 0} onClick={() => run(() => submitTrialBalance(tbId))} title={unmapped ? "Map all accounts first" : undefined}>
+        <Button
+          disabled={pending || unmapped > 0}
+          onClick={() => run(() => submitTrialBalance(tbId))}
+          title={unmapped ? "Map local accounts on Account mapping first" : undefined}
+        >
           <Send />
           Submit for review
         </Button>

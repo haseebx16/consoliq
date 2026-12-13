@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { entities, organizations } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { runAction, UserError, type ActionResult } from "@/lib/action";
+import { CURRENCY_CODES } from "@/lib/currencies";
 import { wouldCreateCycle } from "@/lib/group";
 import { requireAction } from "@/lib/session";
 
@@ -14,12 +15,11 @@ export async function updateOrganization(formData: FormData): Promise<ActionResu
   return runAction(async () => {
     const current = await requireAction("structure.manage");
     const orgName = z.string().trim().min(2, "Group name is required").parse(formData.get("orgName"));
-    const presentationCurrency = z
-      .string()
-      .trim()
-      .length(3, "Currency must be a 3-letter code")
-      .transform((c) => c.toUpperCase())
-      .parse(formData.get("presentationCurrency"));
+    const presentationCurrency = z.enum(CURRENCY_CODES).parse(
+      String(formData.get("presentationCurrency") ?? "")
+        .trim()
+        .toUpperCase(),
+    );
 
     await db.transaction(async (tx) => {
       await tx
@@ -59,8 +59,8 @@ const entitySchema = z.object({
   functionalCurrency: z
     .string()
     .trim()
-    .length(3, "Currency must be a 3-letter code")
-    .transform((c) => c.toUpperCase()),
+    .transform((c) => c.toUpperCase())
+    .pipe(z.enum(CURRENCY_CODES)),
   parentId: z
     .string()
     .optional()

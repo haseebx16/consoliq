@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
 import { getIntercompanyWorkspace } from "@/lib/intercompany";
 import { resolvePeriod } from "@/lib/periods";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 
 export default async function IntercompanyPage({
@@ -17,6 +18,7 @@ export default async function IntercompanyPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage("reports.view");
+  const { t } = await getT();
   const { period: requested } = await searchParams;
   const { periods, selected } = await resolvePeriod(current.orgId, requested);
 
@@ -24,9 +26,9 @@ export default async function IntercompanyPage({
     return (
       <>
         <PageHeader
-          eyebrow="Close"
-          title="Intercompany"
-          description="Match and clear balances between entities in the group."
+          eyebrow={t("pages.closeEyebrow")}
+          title={t("pages.icTitle")}
+          description={t("pages.icDesc")}
         />
         <NoPeriod />
       </>
@@ -41,9 +43,9 @@ export default async function IntercompanyPage({
   return (
     <>
       <PageHeader
-        eyebrow="Close"
-        title="Intercompany"
-        description="Partner-tagged balances, pair matches, and consolidation eliminations."
+        eyebrow={t("pages.closeEyebrow")}
+        title={t("pages.icTitle")}
+        description={t("pages.icDesc")}
         actions={
           <PeriodPicker
             periods={periods.map((p) => ({ id: p.id, label: periodLabel(p), locked: p.status === "locked" }))}

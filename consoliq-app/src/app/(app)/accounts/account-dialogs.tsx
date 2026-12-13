@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileUp, Pencil, Plus, Sparkles } from "lucide-react";
+import { FileUp, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useAction } from "@/hooks/use-action";
 import { DEFAULT_RATE_TYPE, SYSTEM_TAG_LABELS } from "@/lib/coa-template";
-import { importChart, loadStarterChart, saveGroupAccount } from "./actions";
+import { deleteGroupAccount, importChart, loadStarterChart, saveGroupAccount } from "./actions";
 
 type AccountType = keyof typeof DEFAULT_RATE_TYPE;
 type SystemTag = keyof typeof SYSTEM_TAG_LABELS;
@@ -196,12 +196,27 @@ export function AccountDialog({
 
 export function AccountRowEdit({ account, takenTags }: { account: AccountValues; takenTags: TakenTag[] }) {
   const [open, setOpen] = useState(false);
+  const { pending, run } = useAction();
   return (
-    <>
+    <div className="flex items-center justify-end gap-0.5">
       <Button variant="ghost" size="icon-sm" onClick={() => setOpen(true)} aria-label={`Edit ${account.code}`}>
         <Pencil />
       </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        disabled={pending}
+        className="text-muted-foreground hover:text-destructive"
+        aria-label={`Delete ${account.code}`}
+        onClick={() => {
+          if (confirm(`Delete group account ${account.code} ${account.name}? Linked local mappings will be cleared.`)) {
+            run(() => deleteGroupAccount(account.id));
+          }
+        }}
+      >
+        <Trash2 />
+      </Button>
       {open && <AccountDialog account={account} takenTags={takenTags} open={open} onOpenChange={setOpen} />}
-    </>
+    </div>
   );
 }

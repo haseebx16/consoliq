@@ -11,16 +11,17 @@ import {
   consolidationLines,
   consolidationRuns,
   entities,
+  groupAccounts,
   memberships,
   periods,
   trialBalances,
 } from "@/db/schema";
 import { describeAudit } from "@/lib/audit-labels";
 import { formatAmount, formatDateTime, formatPct, periodLabel } from "@/lib/format";
-import { getGroupCloseSummary } from "@/lib/group-close";
 import { buildGroupTree, flattenTree } from "@/lib/group";
-import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { getLatestReport } from "@/lib/reports";
+import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 
 export default async function DashboardPage({
@@ -29,6 +30,7 @@ export default async function DashboardPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage();
+  const { t } = await getT();
   const { denied } = await searchParams;
   const orgId = current.orgId;
   const ccy = current.presentationCurrency;
@@ -44,9 +46,9 @@ export default async function DashboardPage({
   const tree = flattenTree(buildGroupTree(entityRows));
   const currencies = [...new Set(entityRows.map((e) => e.functionalCurrency))];
 
-  const showCloseKpis = period && can(current.role, "reports.view");
+  const showCloseKpis = Boolean(period && can(current.role, "reports.view"));
 
-  const [tbStatusRows, report, entityContribution, closeSummary] = await Promise.all([
+  const [tbStatusRows, report, entityContribution, nciTags] = await Promise.all([
     period
       ? db
           .select({
@@ -61,9 +63,30 @@ export default async function DashboardPage({
     period ? getLatestReport(orgId, period.id, ccy) : Promise.resolve(null),
     period ? entityContributionBars(orgId, period.id) : Promise.resolve([] as { label: string; value: number }[]),
     showCloseKpis
-      ? getGroupCloseSummary(orgId, period.id, ccy, period.status === "locked")
-      : Promise.resolve(null),
+      ? db
+          .select({ id: groupAccounts.id, systemTag: groupAccounts.systemTag })
+          .from(groupAccounts)
+          .where(eq(groupAccounts.orgId, orgId))
+      : Promise.resolve([] as { id: string; systemTag: string | null }[]),
   ]);
+
+  const nciIds = new Set(
+    nciTags.filter((t) => t.systemTag === "nci_equity" || t.systemTag === "nci_profit").map((t) => t.id),
+  );
+  let kpiRevenue = new Decimal(0);
+  let kpiExpense = new Decimal(0);
+  let kpiAssets = new Decimal(0);
+  let kpiNci = new Decimal(0);
+  if (report) {
+    for (const a of report.accounts) {
+      if (a.type === "revenue") kpiRevenue = kpiRevenue.plus(a.amount.neg());
+      if (a.type === "expense") kpiExpense = kpiExpense.plus(a.amount);
+      if (a.type === "asset") kpiAssets = kpiAssets.plus(a.amount.abs());
+      if (nciIds.has(a.accountId)) kpiNci = kpiNci.plus(a.amount.abs());
+    }
+  }
+  const kpiProfit = kpiRevenue.minus(kpiExpense);
+  const closeKpis = showCloseKpis && report;
 
   const ownershipSlices = tree.map((e) => ({
     label: e.code,
@@ -72,10 +95,10 @@ export default async function DashboardPage({
   }));
 
   const tbStatusLabels: Record<string, string> = {
-    draft: "Draft",
-    submitted: "Submitted",
-    approved: "Approved",
-    rejected: "Rejected",
+    draft: t("status.draft"),
+    submitted: t("status.submitted"),
+    approved: t("status.approved"),
+    rejected: t("status.rejected"),
   };
   const tbSlices = tbStatusRows.map((r) => ({
     label: tbStatusLabels[r.status] ?? r.status,
@@ -91,11 +114,11 @@ export default async function DashboardPage({
   }
   const typeOrder = ["asset", "liability", "equity", "revenue", "expense"] as const;
   const typeLabels: Record<(typeof typeOrder)[number], string> = {
-    asset: "Assets",
-    liability: "Liabilities",
-    equity: "Equity",
-    revenue: "Revenue",
-    expense: "Expenses",
+    asset: t("types.asset"),
+    liability: t("types.liability"),
+    equity: t("types.equity"),
+    revenue: t("types.revenue"),
+    expense: t("types.expense"),
   };
   const statementSlices = typeOrder
     .map((t) => ({
@@ -109,48 +132,48 @@ export default async function DashboardPage({
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1.5 text-xs font-semibold tracking-wider text-primary uppercase">{current.orgName}</p>
-          <h1 className="text-3xl font-semibold tracking-tight">Good to see you, {current.name.split(" ")[0]}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{t("dashboard.hello", { name: current.name.split(" ")[0] ?? "" })}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Signed in as <span className="font-medium text-foreground">{ROLE_LABELS[current.role]}</span>.{" "}
-            {ROLE_DESCRIPTIONS[current.role]}
+            {t("dashboard.signedInAs")} <span className="font-medium text-foreground">{t(`roles.${current.role}`)}</span>.{" "}
+            {t(`roleDesc.${current.role}`)}
           </p>
         </div>
         {period && (
           <Badge variant="secondary" className="h-8 px-3 text-sm">
-            {periodLabel(period)} · {period.status === "locked" ? "Locked" : "Open"}
+            {periodLabel(period)} · {period.status === "locked" ? t("common.locked") : t("common.open")}
           </Badge>
         )}
       </div>
 
       {denied && (
         <div className="mb-6 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          Your role does not have access to that page.
+          {t("dashboard.denied")}
         </div>
       )}
 
-      {closeSummary && period && (
+      {closeKpis && period && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {(
             [
               {
-                label: "Consolidated revenue",
-                value: formatAmount(closeSummary.kpis.revenue),
-                hint: `${ccy} · external after eliminations`,
+                label: t("dash.revenue"),
+                value: formatAmount(kpiRevenue),
+                hint: t("dash.revenueHint", { ccy }),
               },
               {
-                label: "Net profit (owners)",
-                value: formatAmount(closeSummary.kpis.netProfit),
-                hint: "After NCI and adjustments",
+                label: t("dash.profit"),
+                value: formatAmount(kpiProfit),
+                hint: t("dash.profitHint"),
               },
               {
-                label: "Total assets",
-                value: formatAmount(closeSummary.kpis.totalAssets),
+                label: t("dash.assets"),
+                value: formatAmount(kpiAssets),
                 hint: ccy,
               },
               {
-                label: "Non-controlling interest",
-                value: formatAmount(closeSummary.kpis.nci),
-                hint: closeSummary.kpis.nci.isZero() ? "No NCI balances" : "Equity + profit share",
+                label: t("dash.nci"),
+                value: formatAmount(kpiNci),
+                hint: kpiNci.isZero() ? t("dash.nciNone") : t("dash.nciHint"),
               },
             ] as const
           ).map((kpi) => (
@@ -168,23 +191,23 @@ export default async function DashboardPage({
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat icon={Building2} label="Active entities" value={entityRows.length} hint={`${tree.filter((e) => e.depth > 0).length} subsidiaries`} />
-        <Stat icon={Coins} label="Currencies" value={currencies.length} hint={currencies.join(" · ") || "None yet"} />
-        <Stat icon={Users} label="Team members" value={userCount.n} hint="With role-based access" />
+        <Stat icon={Building2} label={t("dash.entities")} value={entityRows.length} hint={t("dash.subsidiaries", { n: tree.filter((e) => e.depth > 0).length })} />
+        <Stat icon={Coins} label={t("dash.currencies")} value={currencies.length} hint={currencies.join(" · ") || t("common.noneYet")} />
+        <Stat icon={Users} label={t("dash.team")} value={userCount.n} hint={t("dash.teamHint")} />
         <Stat
           icon={CalendarRange}
-          label="Current period"
+          label={t("dash.period")}
           value={period ? periodLabel(period) : "—"}
-          hint={period ? (period.status === "locked" ? "Locked" : "Open") : "No period yet"}
+          hint={period ? (period.status === "locked" ? t("common.locked") : t("common.open")) : t("dash.noPeriod")}
         />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Trial balance status</CardTitle>
+            <CardTitle className="text-lg">{t("dash.tbStatus")}</CardTitle>
             <CardDescription>
-              {period ? `${periodLabel(period)} uploads by workflow stage` : "Open a period to track uploads"}
+              {period ? t("dash.tbDesc", { period: periodLabel(period) }) : t("dash.tbDescEmpty")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -198,26 +221,24 @@ export default async function DashboardPage({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Ownership mix</CardTitle>
-            <CardDescription>Effective group ownership by entity</CardDescription>
+            <CardTitle className="text-lg">{t("dash.ownership")}</CardTitle>
+            <CardDescription>{t("dash.ownershipDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <BarChart slices={ownershipSlices} unit="%" emptyMessage="Add entities to see ownership" />
+            <BarChart slices={ownershipSlices} unit="%" emptyMessage={t("dash.ownershipEmpty")} />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-lg">Statement mix</CardTitle>
+              <CardTitle className="text-lg">{t("dash.mix")}</CardTitle>
               <CardDescription>
-                {report
-                  ? `Latest consolidation totals · ${ccy}`
-                  : "Totals after you run consolidation"}
+                {report ? t("dash.mixDesc", { ccy }) : t("dash.mixEmpty")}
               </CardDescription>
             </div>
             <Link href="/reports" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-              Reports <ArrowRight className="size-3.5" />
+              {t("common.reports")} <ArrowRight className="size-3.5" />
             </Link>
           </CardHeader>
           <CardContent>
@@ -228,23 +249,23 @@ export default async function DashboardPage({
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-lg">Entity contribution</CardTitle>
+              <CardTitle className="text-lg">{t("dash.contribution")}</CardTitle>
               <CardDescription>
-                {period ? `Translated local balances · ${periodLabel(period)}` : "By entity after consolidation"}
+                {period ? t("dash.contributionDesc", { period: periodLabel(period) }) : t("dash.contributionEmpty")}
               </CardDescription>
             </div>
             <Link
               href="/consolidation"
               className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
             >
-              Consolidate <ArrowRight className="size-3.5" />
+              {t("dash.consolidate")} <ArrowRight className="size-3.5" />
             </Link>
           </CardHeader>
           <CardContent>
             <BarChart
               slices={entityContribution}
               unit={ccy}
-              emptyMessage="Run consolidation to see entity contribution"
+              emptyMessage={t("dash.contributionNone")}
             />
           </CardContent>
         </Card>
@@ -254,16 +275,16 @@ export default async function DashboardPage({
         <Card className="lg:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-lg">Group structure</CardTitle>
-              <CardDescription>Effective ownership through the chain</CardDescription>
+              <CardTitle className="text-lg">{t("dash.structure")}</CardTitle>
+              <CardDescription>{t("dash.structureDesc")}</CardDescription>
             </div>
             <Link href="/entities" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-              Manage <ArrowRight className="size-3.5" />
+              {t("common.manage")} <ArrowRight className="size-3.5" />
             </Link>
           </CardHeader>
           <CardContent>
             {tree.length === 0 ? (
-              <EmptyHint icon={Building2} text="No entities yet." href="/entities" cta="Add the group parent" />
+              <EmptyHint icon={Building2} text={t("dash.noEntities")} href="/entities" cta={t("dash.addParent")} />
             ) : (
               <ul className="space-y-1">
                 {tree.slice(0, 8).map((e) => (
@@ -287,7 +308,7 @@ export default async function DashboardPage({
                     </div>
                     <div className="w-28">
                       <div className="flex justify-between text-xs">
-                        <span className="text-muted-foreground">Group</span>
+                        <span className="text-muted-foreground">{t("common.group")}</span>
                         <span className="font-medium tabular-nums">{formatPct(e.effectivePct, 1)}</span>
                       </div>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -304,13 +325,13 @@ export default async function DashboardPage({
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-lg">Recent activity</CardTitle>
-              <CardDescription>From the tamper-evident audit log</CardDescription>
+              <CardTitle className="text-lg">{t("dash.activity")}</CardTitle>
+              <CardDescription>{t("dash.activityDesc")}</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
             {activity.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No activity yet.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">{t("dash.noActivity")}</p>
             ) : (
               <ol className="relative space-y-4 border-s ps-5">
                 {activity.map((a) => (

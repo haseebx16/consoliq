@@ -1,23 +1,24 @@
-import Link from "next/link";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { ArrowRight, Download } from "lucide-react";
+import { Download, MessageSquareWarning } from "lucide-react";
 import { UploadEntryButton } from "./upload-entry";
 import { db } from "@/db";
-import { entities, entityAccounts, trialBalanceLines, trialBalances, user } from "@/db/schema";
+import { entities, entityAccounts, groupAccounts, trialBalanceLines, trialBalances, user } from "@/db/schema";
 import { NoPeriod } from "@/components/no-period";
 import { PageHeader } from "@/components/page-header";
 import { PeriodPicker } from "@/components/period-picker";
 import { Card } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { buildGroupTree, flattenTree } from "@/lib/group";
-import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { formatDateTime, periodLabel } from "@/lib/format";
+import { can, canBypassSoD } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
+import { getT } from "@/i18n/get-locale";
 import { canAccessEntity, requirePage } from "@/lib/session";
 import { CompanyTabs } from "./company-tabs";
 import { TbStatusBadge } from "./status-badge";
 import { UploadDialog } from "./upload-dialog";
+import { LinesTable } from "./[id]/lines-table";
+import { TbActions } from "./[id]/tb-actions";
 
 export default async function TrialBalancesPage({
   searchParams,
@@ -25,6 +26,7 @@ export default async function TrialBalancesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage("reports.view");
+  const { t } = await getT();
   const params = await searchParams;
   const { period: requested, entity: entityFilter } = params;
   const { periods, selected } = await resolvePeriod(current.orgId, requested);
@@ -33,9 +35,9 @@ export default async function TrialBalancesPage({
     return (
       <>
         <PageHeader
-          eyebrow="Close"
-          title="Trial balances"
-          description="Upload each entity's closing trial balance. Local accounts from the file map into the group chart, then FX translation runs on consolidate."
+          eyebrow={t("pages.closeEyebrow")}
+          title={t("pages.tbTitle")}
+          description={t("pages.tbDesc")}
           actions={
             <a
               href="/api/templates/trial-balance"
@@ -58,6 +60,8 @@ export default async function TrialBalancesPage({
   const visible = flattenTree(buildGroupTree(entityRows)).filter((e) => canAccessEntity(current, e.id));
 
   const uploader = alias(user, "uploader");
+  const submitter = alias(user, "submitter");
+  const reviewer = alias(user, "reviewer");
   const tbs = visible.length
     ? await db
         .select({
@@ -66,10 +70,19 @@ export default async function TrialBalancesPage({
           status: trialBalances.status,
           fileName: trialBalances.fileName,
           updatedAt: trialBalances.updatedAt,
+          uploadedBy: trialBalances.uploadedBy,
+          submittedBy: trialBalances.submittedBy,
+          submittedAt: trialBalances.submittedAt,
+          reviewedAt: trialBalances.reviewedAt,
+          reviewComment: trialBalances.reviewComment,
           uploaderName: uploader.name,
+          submitterName: submitter.name,
+          reviewerName: reviewer.name,
         })
         .from(trialBalances)
         .leftJoin(uploader, eq(uploader.id, trialBalances.uploadedBy))
+        .leftJoin(submitter, eq(submitter.id, trialBalances.submittedBy))
+        .leftJoin(reviewer, eq(reviewer.id, trialBalances.reviewedBy))
         .where(
           and(
             eq(trialBalances.periodId, selected.id),
@@ -81,36 +94,15 @@ export default async function TrialBalancesPage({
         )
     : [];
 
-  const stats = tbs.length
-    ? await db
-        .select({
-          tbId: trialBalanceLines.trialBalanceId,
-          lines: sql<number>`count(*)`.mapWith(Number),
-          unmapped: sql<number>`count(*) filter (where ${entityAccounts.groupAccountId} is null)`.mapWith(Number),
-          dr: sql<string>`coalesce(sum(${trialBalanceLines.debit}), 0)`,
-        })
-        .from(trialBalanceLines)
-        .innerJoin(entityAccounts, eq(entityAccounts.id, trialBalanceLines.entityAccountId))
-        .where(
-          inArray(
-            trialBalanceLines.trialBalanceId,
-            tbs.map((t) => t.id),
-          ),
-        )
-        .groupBy(trialBalanceLines.trialBalanceId)
-    : [];
-
   const tbByEntity = new Map(tbs.map((t) => [t.entityId, t]));
-  const statsByTb = new Map(stats.map((s) => [s.tbId, s]));
   const canUpload = can(current.role, "tb.upload") && selected.status === "open";
-  const uploaded = tbs.length;
-  const approved = tbs.filter((t) => t.status === "approved").length;
 
-  const entityKey =
-    typeof entityFilter === "string"
-      ? visible.find((e) => e.id === entityFilter || e.code.toUpperCase() === entityFilter.toUpperCase())?.id
-      : null;
-  const shown = entityKey ? visible.filter((e) => e.id === entityKey) : visible;
+  const active =
+    (typeof entityFilter === "string"
+      ? visible.find((e) => e.id === entityFilter || e.code.toUpperCase() === entityFilter.toUpperCase())
+      : null) ??
+    visible[0] ??
+    null;
 
   const companyTabs = visible.map((e) => {
     const tb = tbByEntity.get(e.id);
@@ -124,12 +116,62 @@ export default async function TrialBalancesPage({
     };
   });
 
+  const activeTb = active ? (tbByEntity.get(active.id) ?? null) : null;
+
+  const partner = alias(entities, "partner");
+
+  const [lines, accounts] = await Promise.all([
+    activeTb
+      ? db
+          .select({
+            id: trialBalanceLines.id,
+            debit: trialBalanceLines.debit,
+            credit: trialBalanceLines.credit,
+            sourceRow: trialBalanceLines.sourceRow,
+            partnerId: trialBalanceLines.counterpartyEntityId,
+            partnerCode: partner.code,
+            accountId: entityAccounts.id,
+            code: entityAccounts.code,
+            name: entityAccounts.name,
+            groupAccountId: entityAccounts.groupAccountId,
+            groupIsIc: groupAccounts.isIntercompany,
+          })
+          .from(trialBalanceLines)
+          .innerJoin(entityAccounts, eq(entityAccounts.id, trialBalanceLines.entityAccountId))
+          .leftJoin(groupAccounts, eq(groupAccounts.id, entityAccounts.groupAccountId))
+          .leftJoin(partner, eq(partner.id, trialBalanceLines.counterpartyEntityId))
+          .where(eq(trialBalanceLines.trialBalanceId, activeTb.id))
+          .orderBy(asc(entityAccounts.code), asc(trialBalanceLines.sourceRow))
+      : Promise.resolve([]),
+    db
+      .select({
+        id: groupAccounts.id,
+        code: groupAccounts.code,
+        name: groupAccounts.name,
+        type: groupAccounts.type,
+        isIntercompany: groupAccounts.isIntercompany,
+      })
+      .from(groupAccounts)
+      .where(eq(groupAccounts.orgId, current.orgId))
+      .orderBy(asc(groupAccounts.code)),
+  ]);
+
+  const periodOpen = selected.status === "open";
+  const editable = Boolean(
+    activeTb && periodOpen && (activeTb.status === "draft" || activeTb.status === "rejected"),
+  );
+  const isPreparer = Boolean(
+    activeTb && (activeTb.uploadedBy === current.id || activeTb.submittedBy === current.id),
+  );
+  const accountIds = new Set(lines.map((l) => l.accountId));
+  const mappedIds = new Set(lines.filter((l) => l.groupAccountId).map((l) => l.accountId));
+
   return (
     <>
       <PageHeader
-        eyebrow="Close"
-        title="Trial balances"
-        description="Upload each entity's closing trial balance. Local accounts from the file map into the group chart, then FX translation runs on consolidate."
+        eyebrow={t("pages.closeEyebrow")}
+        title={t("pages.tbTitle")}
+        description={t("pages.tbDesc")}
         actions={
           <>
             <a
@@ -159,109 +201,89 @@ export default async function TrialBalancesPage({
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Summary label="Uploaded" value={`${uploaded} / ${visible.length}`} />
-        <Summary label="Awaiting review" value={String(tbs.filter((t) => t.status === "submitted").length)} />
-        <Summary label="Approved" value={`${approved} / ${visible.length}`} />
-      </div>
+      {visible.length === 0 ? (
+        <Card className="items-center gap-3 py-16 text-center">
+          <p className="font-medium">No entities available to you</p>
+          <p className="text-sm text-muted-foreground">Add companies under Group structure first.</p>
+        </Card>
+      ) : (
+        <>
+          <CompanyTabs periodId={selected.id} companies={companyTabs} activeEntityId={active?.id ?? null} />
 
-      <CompanyTabs
-        periodId={selected.id}
-        companies={companyTabs}
-        activeEntityId={entityKey}
-        mode="list"
-      />
+          {active && activeTb && (
+            <>
+              <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold tracking-wider text-primary uppercase">
+                    {periodLabel(selected)} · {active.functionalCurrency}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="text-2xl font-semibold tracking-tight">
+                      <span className="font-mono text-lg text-muted-foreground">{active.code}</span> {active.name}
+                    </h2>
+                    <TbStatusBadge status={activeTb.status} />
+                  </div>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {activeTb.fileName} · uploaded by {activeTb.uploaderName} · {formatDateTime(activeTb.updatedAt)}
+                    {activeTb.submitterName && activeTb.submittedAt && ` · submitted by ${activeTb.submitterName}`}
+                    {activeTb.reviewerName &&
+                      activeTb.reviewedAt &&
+                      ` · reviewed by ${activeTb.reviewerName} ${formatDateTime(activeTb.reviewedAt)}`}
+                  </p>
+                </div>
+                <TbActions
+                  tbId={activeTb.id}
+                  status={activeTb.status}
+                  periodOpen={periodOpen}
+                  canSubmit={can(current.role, "tb.submit") && editable}
+                  canReview={
+                    can(current.role, "tb.review") && periodOpen && (!isPreparer || canBypassSoD(current.role))
+                  }
+                  unmapped={accountIds.size - mappedIds.size}
+                />
+              </div>
 
-      <Card className="gap-0 p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="ps-4">Entity</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Lines</TableHead>
-              <TableHead className="text-right">Unmapped local</TableHead>
-              <TableHead className="text-right">Total debits</TableHead>
-              <TableHead>Last upload</TableHead>
-              <TableHead className="w-0" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                  No entities available to you. Add companies under Group structure first.
-                </TableCell>
-              </TableRow>
-            )}
-            {shown.map((e) => {
-              const tb = tbByEntity.get(e.id);
-              const s = tb ? statsByTb.get(tb.id) : undefined;
-              const editable = !tb || tb.status === "draft" || tb.status === "rejected";
-              return (
-                <TableRow key={e.id}>
-                  <TableCell className="ps-4">
-                    <div className="flex items-center gap-2" style={{ paddingInlineStart: `${e.depth}rem` }}>
-                      <span className="font-mono text-xs text-muted-foreground">{e.code}</span>
-                      <span className="font-medium">{e.name}</span>
-                      <span className="text-xs text-muted-foreground">{e.functionalCurrency}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <TbStatusBadge status={tb?.status ?? null} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{s?.lines ?? "—"}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${s?.unmapped ? "font-medium text-amber-600" : ""}`}>
-                    {s ? s.unmapped : "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{s ? formatAmount(s.dr) : "—"}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {tb ? (
-                      <>
-                        <div className="max-w-48 truncate">{tb.fileName}</div>
-                        <div className="text-xs">
-                          {tb.uploaderName} · {formatDateTime(tb.updatedAt)}
-                        </div>
-                      </>
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      {canUpload && editable && (
-                        <UploadDialog
-                          entityId={e.id}
-                          entityLabel={`${e.code} — ${e.name}`}
-                          periodId={selected.id}
-                          periodLabel={periodLabel(selected)}
-                          replacing={Boolean(tb)}
-                        />
-                      )}
-                      {tb && (
-                        <Link
-                          href={`/trial-balances/${tb.id}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-sm font-medium text-primary hover:bg-muted"
-                        >
-                          {s?.unmapped ? "Map local accounts" : "Open"} <ArrowRight className="size-3.5" />
-                        </Link>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </Card>
+              {activeTb.status === "rejected" && activeTb.reviewComment && (
+                <div className="mb-6 flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                  <MessageSquareWarning className="size-5 shrink-0 text-destructive" />
+                  <div>
+                    <p className="font-medium text-destructive">Returned by {activeTb.reviewerName}</p>
+                    <p className="mt-0.5">{activeTb.reviewComment}</p>
+                  </div>
+                </div>
+              )}
+
+              <LinesTable
+                tbId={activeTb.id}
+                canEditValues={editable && can(current.role, "tb.upload")}
+                lines={lines.map((l) => ({ ...l, groupIsIc: l.groupIsIc ?? false }))}
+                accounts={accounts}
+              />
+            </>
+          )}
+
+          {active && !activeTb && (
+            <Card className="items-center gap-3 py-16 text-center">
+              <p className="font-medium">
+                No trial balance for {active.code} · {active.name}
+              </p>
+              <p className="max-w-md text-sm text-muted-foreground">
+                Upload this entity&apos;s closing trial balance for {periodLabel(selected)}.
+              </p>
+              {canUpload && (
+                <UploadDialog
+                  entityId={active.id}
+                  entityLabel={`${active.code} — ${active.name}`}
+                  periodId={selected.id}
+                  periodLabel={periodLabel(selected)}
+                  replacing={false}
+                  triggerLabel="Upload"
+                />
+              )}
+            </Card>
+          )}
+        </>
+      )}
     </>
-  );
-}
-
-function Summary({ label, value }: { label: string; value: string }) {
-  return (
-    <Card size="sm" className="px-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tabular-nums">{value}</p>
-    </Card>
   );
 }
