@@ -15,6 +15,7 @@ import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/periods";
 import { canAccessEntity, requirePage } from "@/lib/session";
+import { CompanyTabs } from "./company-tabs";
 import { TbStatusBadge } from "./status-badge";
 import { UploadDialog } from "./upload-dialog";
 
@@ -24,7 +25,8 @@ export default async function TrialBalancesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const current = await requirePage("reports.view");
-  const { period: requested } = await searchParams;
+  const params = await searchParams;
+  const { period: requested, entity: entityFilter } = params;
   const { periods, selected } = await resolvePeriod(current.orgId, requested);
 
   if (!selected) {
@@ -104,6 +106,24 @@ export default async function TrialBalancesPage({
   const uploaded = tbs.length;
   const approved = tbs.filter((t) => t.status === "approved").length;
 
+  const entityKey =
+    typeof entityFilter === "string"
+      ? visible.find((e) => e.id === entityFilter || e.code.toUpperCase() === entityFilter.toUpperCase())?.id
+      : null;
+  const shown = entityKey ? visible.filter((e) => e.id === entityKey) : visible;
+
+  const companyTabs = visible.map((e) => {
+    const tb = tbByEntity.get(e.id);
+    return {
+      id: e.id,
+      code: e.code,
+      name: e.name,
+      depth: e.depth,
+      tbId: tb?.id ?? null,
+      status: tb?.status ?? null,
+    };
+  });
+
   return (
     <>
       <PageHeader
@@ -145,6 +165,13 @@ export default async function TrialBalancesPage({
         <Summary label="Approved" value={`${approved} / ${visible.length}`} />
       </div>
 
+      <CompanyTabs
+        periodId={selected.id}
+        companies={companyTabs}
+        activeEntityId={entityKey}
+        mode="list"
+      />
+
       <Card className="gap-0 p-0">
         <Table>
           <TableHeader>
@@ -166,7 +193,7 @@ export default async function TrialBalancesPage({
                 </TableCell>
               </TableRow>
             )}
-            {visible.map((e) => {
+            {shown.map((e) => {
               const tb = tbByEntity.get(e.id);
               const s = tb ? statsByTb.get(tb.id) : undefined;
               const editable = !tb || tb.status === "draft" || tb.status === "rejected";

@@ -8,8 +8,10 @@ import { db } from "@/db";
 import { entities, entityAccounts, groupAccounts, periods, trialBalanceLines, trialBalances, user } from "@/db/schema";
 import { Card } from "@/components/ui/card";
 import { formatAmount, formatDateTime, periodLabel } from "@/lib/format";
+import { buildGroupTree, flattenTree } from "@/lib/group";
 import { can, canBypassSoD } from "@/lib/permissions";
 import { canAccessEntity, requirePage } from "@/lib/session";
+import { CompanyTabs } from "../company-tabs";
 import { TbStatusBadge } from "../status-badge";
 import { LinesTable } from "./lines-table";
 import { TbActions } from "./tb-actions";
@@ -41,7 +43,7 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
   if (!row || !canAccessEntity(current, row.entity.id)) notFound();
 
   const partner = alias(entities, "partner");
-  const [lines, accounts, orgEntities] = await Promise.all([
+  const [lines, accounts, orgEntities, periodTbs] = await Promise.all([
     db
       .select({
         id: trialBalanceLines.id,
@@ -72,6 +74,15 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
       .from(entities)
       .where(eq(entities.orgId, current.orgId))
       .orderBy(asc(entities.code)),
+    db
+      .select({
+        id: trialBalances.id,
+        entityId: trialBalances.entityId,
+        status: trialBalances.status,
+      })
+      .from(trialBalances)
+      .innerJoin(entities, eq(entities.id, trialBalances.entityId))
+      .where(and(eq(trialBalances.periodId, row.period.id), eq(entities.orgId, current.orgId))),
   ]);
 
   const { tb, entity, period } = row;
@@ -87,11 +98,37 @@ export default async function TrialBalancePage({ params }: { params: Promise<{ i
   const mappable = periodOpen && can(current.role, "tb.map");
   const isPreparer = tb.uploadedBy === current.id || tb.submittedBy === current.id;
 
+  const tbByEntity = new Map(periodTbs.map((t) => [t.entityId, t]));
+  const entityRows = await db
+    .select()
+    .from(entities)
+    .where(and(eq(entities.orgId, current.orgId), eq(entities.active, true)));
+  const companyTabs = flattenTree(buildGroupTree(entityRows))
+    .filter((e) => canAccessEntity(current, e.id))
+    .map((e) => {
+      const t = tbByEntity.get(e.id);
+      return {
+        id: e.id,
+        code: e.code,
+        name: e.name,
+        depth: e.depth,
+        tbId: t?.id ?? null,
+        status: t?.status ?? null,
+      };
+    });
+
   return (
     <>
       <Link href={`/trial-balances?period=${period.id}`} className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Trial balances
       </Link>
+
+      <CompanyTabs
+        periodId={period.id}
+        companies={companyTabs}
+        activeEntityId={entity.id}
+        mode="detail"
+      />
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
