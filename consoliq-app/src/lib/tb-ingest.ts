@@ -2,7 +2,7 @@ import "server-only";
 import Decimal from "decimal.js";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { entities, entityAccounts, trialBalanceLines, trialBalances } from "@/db/schema";
+import { entities, entityAccounts, trialBalanceLines, trialBalances, type Role } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { UserError } from "@/lib/action";
 import { periodLabel } from "@/lib/format";
@@ -25,7 +25,7 @@ type Actor = {
   id: string;
   orgId: string;
   email: string;
-  role: string;
+  role: Role;
 };
 
 /** Shared by Excel upload and POST /api/v1/trial-balances. */

@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { entityAccounts, groupAccounts, trialBalanceLines } from "@/db/schema";
+import { entityAccounts, groupAccounts, trialBalanceLines, type Role } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { matchScore } from "@/lib/account-match";
 
@@ -20,7 +20,7 @@ function normCode(code: string) {
 export async function autoMapTrialBalanceAccounts(opts: {
   orgId: string;
   tbId: string;
-  actor: { id: string; email: string; role: string; orgId: string };
+  actor: { id: string; email: string; role: Role; orgId: string };
   /** Apply heuristic name matches at or above this confidence (0–1). Default 0.7. */
   minConfidence?: number;
   entityCode?: string;
