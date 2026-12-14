@@ -21,7 +21,7 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
         />
 
         <div className="relative flex items-center justify-between">
-          <Brand inverted />
+          <Brand inverted size="lg" />
           <LanguageSwitcher inverted />
         </div>
 
@@ -43,7 +43,7 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
       <section className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
           <div className="mb-10 flex items-center justify-between lg:hidden">
-            <Brand />
+            <Brand size="lg" />
             <LanguageSwitcher />
           </div>
           {children}
