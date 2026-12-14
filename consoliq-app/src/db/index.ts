@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-const CLIENT_VERSION = 5;
+const CLIENT_VERSION = 6;
 const globalForDb = globalThis as unknown as {
   pgClient?: ReturnType<typeof postgres>;
   pgClientVersion?: number;
@@ -13,28 +13,25 @@ if (globalForDb.pgClient && globalForDb.pgClientVersion !== CLIENT_VERSION) {
   globalForDb.pgClient = undefined;
 }
 
-// Prefer the transaction pooler (DATABASE_URL / :6543). Session mode (:5432) is easy to
-// exhaust on Supabase free tier (EMAXCONNSESSION / pool_size ~15) when Next hot-reloads
-// or Vercel + local share the same project.
-const url = process.env.DATABASE_URL || process.env.DIRECT_URL!;
+// Next.js is a long-lived process. Use the session pooler (DIRECT_URL / :5432) so
+// we don't burn transaction-pooler slots and trip statement timeouts on tiny queries.
+const url = process.env.DIRECT_URL || process.env.DATABASE_URL!;
 
-/** Shared postgres.js client — export for short-timeout pings that Drizzle can't cancel. */
-export const pg =
+const client =
   globalForDb.pgClient ??
   postgres(url, {
     prepare: false,
-    // Keep a spare slot so one slow query can't block every page.
-    max: 2,
-    idle_timeout: 10,
-    connect_timeout: 8,
-    max_lifetime: 60 * 5,
+    max: 3,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    max_lifetime: 60 * 10,
   });
 
 if (process.env.NODE_ENV !== "production") {
-  globalForDb.pgClient = pg;
+  globalForDb.pgClient = client;
   globalForDb.pgClientVersion = CLIENT_VERSION;
 }
 
-export const db = drizzle(pg, { schema });
+export const db = drizzle(client, { schema });
 export type Db = typeof db;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

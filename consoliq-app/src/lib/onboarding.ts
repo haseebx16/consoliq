@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -40,7 +41,10 @@ export type OnboardingState = {
   next: OnboardingStep | null;
 };
 
-export async function getOnboardingState(orgId: string, presentationCurrency: string): Promise<OnboardingState> {
+export const getOnboardingState = cache(async function getOnboardingState(
+  orgId: string,
+  presentationCurrency: string,
+): Promise<OnboardingState> {
   const [entityRows, [accountCount], periodRows, tbRows, [runCount]] = await Promise.all([
     db
       .select({ id: entities.id, currency: entities.functionalCurrency })
@@ -163,4 +167,4 @@ export async function getOnboardingState(orgId: string, presentationCurrency: st
   else if (doneCount === totalCount) mode = "done";
 
   return { entityCount, mode, steps, doneCount, totalCount, next };
-}
+});
