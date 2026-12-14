@@ -33,11 +33,16 @@ export async function isSetupComplete() {
     return setupCache.value;
   }
   try {
-    const [org] = await db.select({ id: organizations.id }).from(organizations).limit(1);
+    const query = db.select({ id: organizations.id }).from(organizations).limit(1);
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("isSetupComplete timed out waiting for the database")), 12_000),
+    );
+    const [org] = await Promise.race([query, timeout]);
     setupCache = { value: Boolean(org), at: Date.now(), dbKey: key };
     return setupCache.value;
   } catch (err) {
-    console.error("isSetupComplete failed", err);
+    const cause = err && typeof err === "object" && "cause" in err ? (err as { cause?: unknown }).cause : undefined;
+    console.error("isSetupComplete failed", cause ?? err);
     // Empty / unreachable DB → send people to setup, not login.
     if (setupCache && setupCache.dbKey === key) return setupCache.value;
     return false;
