@@ -15,18 +15,17 @@ export function ColumnMappingFields({
   onChange: (next: Record<TbColumnKey, number | null>) => void;
 }) {
   return (
-    <div>
+    <div className="min-w-0">
       <p className="mb-3 text-sm font-medium">Match your columns</p>
-      <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 sm:items-end">
         {KEYS.map((k) => (
           <div key={k} className="flex min-w-0 flex-col gap-1.5">
-            <label className="block truncate text-xs font-medium leading-4 text-foreground">
+            <label className="block min-h-4 text-xs font-medium leading-4 text-foreground">
               {TB_COLUMNS[k].label}
               {TB_COLUMNS[k].required && <span className="text-destructive"> *</span>}
             </label>
             <NativeSelect
-              className="box-border block h-9 w-full min-w-0 max-w-full"
-              style={{ width: "100%" }}
+              className="h-9 w-full"
               value={mapping[k] ?? ""}
               onChange={(e) =>
                 onChange({

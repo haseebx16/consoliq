@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import { NumericInput } from "@/components/numeric-input";
+import { TextInput } from "@/components/text-input";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -118,13 +119,15 @@ export function LinesTable({
                 <TableRow key={l.id}>
                   <TableCell className="ps-4">
                     {canEditValues ? (
-                      <Input
+                      <NumericInput
+                        integer
                         className="h-7 font-mono text-xs"
                         defaultValue={l.code}
                         key={`${l.id}-code-${l.code}`}
                         onBlur={(e) => {
-                          patchLocal(l.id, { code: e.target.value.trim() || l.code });
-                          saveField(l, "code", e.target.value);
+                          const next = e.target.value.trim() || l.code;
+                          patchLocal(l.id, { code: next });
+                          saveField(l, "code", next);
                         }}
                       />
                     ) : (
@@ -133,13 +136,14 @@ export function LinesTable({
                   </TableCell>
                   <TableCell>
                     {canEditValues ? (
-                      <Input
+                      <TextInput
                         className="h-7"
                         defaultValue={l.name}
                         key={`${l.id}-name-${l.name}`}
                         onBlur={(e) => {
-                          patchLocal(l.id, { name: e.target.value.trim() || l.name });
-                          saveField(l, "name", e.target.value);
+                          const next = e.target.value.trim() || l.name;
+                          patchLocal(l.id, { name: next });
+                          saveField(l, "name", next);
                         }}
                       />
                     ) : (

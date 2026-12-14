@@ -144,11 +144,12 @@ export function UploadEntryButton({
               <strong>Reopen</strong> before re-uploading.
             </div>
           ) : (
-            <div className="space-y-5">
-              <div className="space-y-2">
+            <div className="min-w-0 space-y-5">
+              <div className="min-w-0 space-y-2">
                 <Label htmlFor="upload-entity">Entity</Label>
                 <NativeSelect
                   id="upload-entity"
+                  className="h-9 w-full"
                   value={entityId || uploadable[0]?.id}
                   onChange={(e) => {
                     setEntityId(e.target.value);
@@ -184,12 +185,12 @@ export function UploadEntryButton({
                   />
                 </label>
               ) : (
-                <div className="space-y-5">
-                  <div className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
-                    <FileSpreadsheet className="size-4 text-primary" />
-                    <span className="font-medium">{file?.name}</span>
-                    <span className="text-muted-foreground">· {preview.rowCount} rows</span>
-                    <button type="button" className="ms-auto text-xs text-primary hover:underline" onClick={resetFile}>
+                <div className="min-w-0 space-y-5">
+                  <div className="flex min-w-0 items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
+                    <FileSpreadsheet className="size-4 shrink-0 text-primary" />
+                    <span className="min-w-0 truncate font-medium">{file?.name}</span>
+                    <span className="shrink-0 text-muted-foreground">· {preview.rowCount} rows</span>
+                    <button type="button" className="ms-auto shrink-0 text-xs text-primary hover:underline" onClick={resetFile}>
                       Change file
                     </button>
                   </div>
@@ -202,7 +203,7 @@ export function UploadEntryButton({
                     />
                   )}
 
-                  <div>
+                  <div className="min-w-0">
                     <p className="mb-2 text-sm font-medium">Preview</p>
                     <div className="max-h-48 overflow-auto rounded-lg border">
                       <Table>

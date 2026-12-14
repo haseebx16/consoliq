@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -45,6 +46,11 @@ export function UploadDialog({
   const [preview, setPreview] = useState<TbPreview | null>(null);
   const [mapping, setMapping] = useState<Record<TbColumnKey, number | null> | null>(null);
   const [pending, startTransition] = useTransition();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   function reset() {
     setFile(null);
@@ -81,7 +87,9 @@ export function UploadDialog({
       if (!res.ok) return void toast.error(res.error, { duration: 10000 });
       const data = res.data!;
       if (data.unmapped > 0) {
-        const sample = data.unmappedCodes.length ? ` (${data.unmappedCodes.join(", ")}${data.unmapped > data.unmappedCodes.length ? "…" : ""})` : "";
+        const sample = data.unmappedCodes.length
+          ? ` (${data.unmappedCodes.join(", ")}${data.unmapped > data.unmappedCodes.length ? "…" : ""})`
+          : "";
         toast.warning(
           `Imported — ${data.mapped} auto-mapped, ${data.unmapped} unmapped${sample}. Fix them in Account mapping before consolidating.`,
           { duration: 14000 },
@@ -103,6 +111,110 @@ export function UploadDialog({
   const usesDrCr = mapping && (mapping.debit !== null || mapping.credit !== null);
   const ready = mapping && mapping.code !== null && mapping.name !== null && (usesDrCr || mapping.balance !== null);
 
+  const dialog = (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) reset();
+      }}
+    >
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Upload trial balance</DialogTitle>
+          <DialogDescription>
+            {entityLabel} · {periodLabel}
+            {replacing && " · replaces the current draft"}
+          </DialogDescription>
+        </DialogHeader>
+
+        {!preview ? (
+          <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors hover:border-primary/50 hover:bg-secondary/40">
+            {pending ? (
+              <Loader2 className="size-8 animate-spin text-primary" />
+            ) : (
+              <FileSpreadsheet className="size-8 text-primary" />
+            )}
+            <div>
+              <p className="font-medium">{pending ? `Reading ${file?.name}...` : "Choose an Excel or CSV file"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Any layout works. You will match the columns next. Max 10 MB.
+              </p>
+            </div>
+            <input
+              type="file"
+              accept=".xlsx,.csv"
+              className="hidden"
+              disabled={pending}
+              onChange={(e) => onFile(e.target.files?.[0])}
+            />
+          </label>
+        ) : (
+          <div className="min-w-0 space-y-5">
+            <div className="flex min-w-0 items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
+              <FileSpreadsheet className="size-4 shrink-0 text-primary" />
+              <span className="min-w-0 truncate font-medium">{file?.name}</span>
+              <span className="shrink-0 text-muted-foreground">· {preview.rowCount} rows</span>
+              <button type="button" className="ms-auto shrink-0 text-xs text-primary hover:underline" onClick={reset}>
+                Change file
+              </button>
+            </div>
+
+            {mapping && (
+              <ColumnMappingFields headers={preview.headers} mapping={mapping} onChange={setMapping} />
+            )}
+
+            <div className="min-w-0">
+              <p className="mb-2 text-sm font-medium">Preview</p>
+              <div className="max-h-56 overflow-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {preview.headers.map((h, i) => {
+                        const as = KEYS.find((k) => mapping?.[k] === i);
+                        return (
+                          <TableHead key={i} className="whitespace-nowrap">
+                            {h}
+                            {as && (
+                              <span className="ms-1 text-xs font-normal text-primary">→ {TB_COLUMNS[as].label}</span>
+                            )}
+                          </TableHead>
+                        );
+                      })}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {preview.sample.map((r, ri) => (
+                      <TableRow key={ri}>
+                        {r.map((c, ci) => (
+                          <TableCell key={ci} className="whitespace-nowrap text-xs">
+                            {c}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          {preview && (
+            <Button onClick={onImport} disabled={!ready || pending}>
+              {pending && <Loader2 className="animate-spin" />}
+              Validate and import
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
   return (
     <>
       <Button
@@ -113,109 +225,7 @@ export function UploadDialog({
         <Upload />
         {triggerLabel ?? (replacing ? "Re-upload" : "Upload")}
       </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          if (!o) reset();
-        }}
-      >
-        <DialogContent className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Upload trial balance</DialogTitle>
-            <DialogDescription>
-              {entityLabel} · {periodLabel}
-              {replacing && " · replaces the current draft"}
-            </DialogDescription>
-          </DialogHeader>
-
-          {!preview ? (
-            <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors hover:border-primary/50 hover:bg-secondary/40">
-              {pending ? (
-                <Loader2 className="size-8 animate-spin text-primary" />
-              ) : (
-                <FileSpreadsheet className="size-8 text-primary" />
-              )}
-              <div>
-                <p className="font-medium">{pending ? `Reading ${file?.name}...` : "Choose an Excel or CSV file"}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Any layout works. You will match the columns next. Max 10 MB.
-                </p>
-              </div>
-              <input
-                type="file"
-                accept=".xlsx,.csv"
-                className="hidden"
-                disabled={pending}
-                onChange={(e) => onFile(e.target.files?.[0])}
-              />
-            </label>
-          ) : (
-            <div className="space-y-5">
-              <div className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
-                <FileSpreadsheet className="size-4 text-primary" />
-                <span className="font-medium">{file?.name}</span>
-                <span className="text-muted-foreground">· {preview.rowCount} rows</span>
-                <button className="ms-auto text-xs text-primary hover:underline" onClick={reset}>
-                  Change file
-                </button>
-              </div>
-
-              {mapping && (
-                <ColumnMappingFields
-                  headers={preview.headers}
-                  mapping={mapping}
-                  onChange={setMapping}
-                />
-              )}
-
-              <div>
-                <p className="mb-2 text-sm font-medium">Preview</p>
-                <div className="max-h-56 overflow-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        {preview.headers.map((h, i) => {
-                          const as = KEYS.find((k) => mapping?.[k] === i);
-                          return (
-                            <TableHead key={i} className="whitespace-nowrap">
-                              {h}
-                              {as && <span className="ms-1 text-xs font-normal text-primary">→ {TB_COLUMNS[as].label}</span>}
-                            </TableHead>
-                          );
-                        })}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {preview.sample.map((r, ri) => (
-                        <TableRow key={ri}>
-                          {r.map((c, ci) => (
-                            <TableCell key={ci} className="whitespace-nowrap text-xs">
-                              {c}
-                            </TableCell>
-                          ))}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            {preview && (
-              <Button onClick={onImport} disabled={!ready || pending}>
-                {pending && <Loader2 className="animate-spin" />}
-                Validate and import
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {mounted ? createPortal(dialog, document.body) : null}
     </>
   );
 }

@@ -239,9 +239,17 @@ export default async function TrialBalancesPage({
                 </div>
               )}
 
+              {editable && (can(current.role, "tb.upload") || can(current.role, "tb.map")) && (
+                <p className="mb-3 text-sm text-muted-foreground">
+                  Draft lines are editable — change code, name, debit, or credit inline. Re-upload from Data pipeline
+                  if you need a full file replace.
+                </p>
+              )}
               <LinesTable
                 tbId={activeTb.id}
-                canEditValues={false}
+                canEditValues={
+                  editable && (can(current.role, "tb.upload") || can(current.role, "tb.map"))
+                }
                 lines={lines.map((l) => ({ ...l, groupIsIc: l.groupIsIc ?? false }))}
                 accounts={accounts}
               />

@@ -215,10 +215,13 @@ export default async function DataPipelinePage({
                       )}
                       {e.tbId && (
                         <Link
-                          href={`/trial-balances/${e.tbId}`}
+                          href={`/trial-balances?period=${selected.id}&entity=${e.id}`}
                           className="inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2.5 text-sm font-medium text-primary hover:bg-muted"
                         >
-                          Open <ArrowRight className="size-3.5" />
+                          {canUploadNow && (e.status === "draft" || e.status === "rejected")
+                            ? "Edit"
+                            : "Open"}{" "}
+                          <ArrowRight className="size-3.5" />
                         </Link>
                       )}
                     </div>
