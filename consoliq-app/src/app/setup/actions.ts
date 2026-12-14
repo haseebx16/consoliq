@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { db, pg } from "@/db";
+import { db } from "@/db";
 import { memberships, organizations } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
@@ -33,10 +33,8 @@ export async function isSetupComplete() {
     return setupCache.value;
   }
   try {
-    // Use postgres.js .timeout() so a slow ping is cancelled — Promise.race left orphan
-    // queries holding the only pool slot and froze every later request.
-    const rows = await pg`select id from organizations limit 1`.timeout(8);
-    setupCache = { value: rows.length > 0, at: Date.now(), dbKey: key };
+    const [org] = await db.select({ id: organizations.id }).from(organizations).limit(1);
+    setupCache = { value: Boolean(org), at: Date.now(), dbKey: key };
     return setupCache.value;
   } catch (err) {
     const cause = err && typeof err === "object" && "cause" in err ? (err as { cause?: unknown }).cause : undefined;
