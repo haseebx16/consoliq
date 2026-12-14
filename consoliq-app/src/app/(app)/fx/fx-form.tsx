@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/numeric-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useT } from "@/i18n/provider";
 import { useAction } from "@/hooks/use-action";
@@ -101,11 +101,10 @@ export function FxForm({
                   const name = `${k}_${r.currency}`;
                   return (
                     <TableCell key={k}>
-                      <Input
+                      <NumericInput
                         name={name}
                         value={values[name] ?? ""}
                         onChange={(e) => setValues((prev) => ({ ...prev, [name]: e.target.value }))}
-                        inputMode="decimal"
                         placeholder="0.0000"
                         className="w-32 tabular-nums"
                         disabled={!editable}

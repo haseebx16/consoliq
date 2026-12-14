@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { NumericInput } from "@/components/numeric-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -209,13 +210,9 @@ export function EntityDialog({
               <>
                 <div className="space-y-2">
                   <Label htmlFor="ownershipPct">Ownership %</Label>
-                  <Input
+                  <NumericInput
                     id="ownershipPct"
                     name="ownershipPct"
-                    type="number"
-                    step="0.0001"
-                    min="0.0001"
-                    max="100"
                     defaultValue={entity?.ownershipPct ? Number(entity.ownershipPct) : 100}
                     required
                   />
@@ -225,10 +222,10 @@ export function EntityDialog({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="acquisitionEquity">Net assets at acquisition (presentation currency, optional)</Label>
-                  <Input
+                  <NumericInput
                     id="acquisitionEquity"
                     name="acquisitionEquity"
-                    inputMode="decimal"
+                    allowNegative
                     defaultValue={entity?.acquisitionEquity ?? ""}
                     placeholder="Defaults to the entity's share capital"
                   />

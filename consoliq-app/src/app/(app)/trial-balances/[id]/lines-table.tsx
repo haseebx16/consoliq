@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
+import { NumericInput } from "@/components/numeric-input";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -147,9 +148,8 @@ export function LinesTable({
                   </TableCell>
                   <TableCell>
                     {canEditValues ? (
-                      <Input
+                      <NumericInput
                         className="h-7 text-right tabular-nums"
-                        inputMode="decimal"
                         defaultValue={moneyDisplay(l.debit)}
                         key={`${l.id}-dr-${l.debit}`}
                         onBlur={(e) => {
@@ -166,9 +166,8 @@ export function LinesTable({
                   </TableCell>
                   <TableCell>
                     {canEditValues ? (
-                      <Input
+                      <NumericInput
                         className="h-7 text-right tabular-nums"
-                        inputMode="decimal"
                         defaultValue={moneyDisplay(l.credit)}
                         key={`${l.id}-cr-${l.credit}`}
                         onBlur={(e) => {

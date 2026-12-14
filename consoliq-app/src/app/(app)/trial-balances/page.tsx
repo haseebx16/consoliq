@@ -241,7 +241,7 @@ export default async function TrialBalancesPage({
 
               <LinesTable
                 tbId={activeTb.id}
-                canEditValues={editable && can(current.role, "tb.upload")}
+                canEditValues={false}
                 lines={lines.map((l) => ({ ...l, groupIsIc: l.groupIsIc ?? false }))}
                 accounts={accounts}
               />

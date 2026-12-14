@@ -156,6 +156,7 @@ export const en = {
     emptyBody: "Approve entity trial balances, enter FX rates, then run the consolidation. The worksheet will appear here.",
     warnings: "Warnings from latest run",
     warnCount: "{n} warning(s)",
+    showWarnings: "Show {n} Warnings",
   },
   reviewUi: {
     noAccess: "No review access",

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { and, desc, eq } from "drizzle-orm";
-import { AlertTriangle, Play, RefreshCw } from "lucide-react";
+import { Play, RefreshCw } from "lucide-react";
 import { db } from "@/db";
 import { consolidationRuns, entities, fxRates, groupAccounts, trialBalances, user } from "@/db/schema";
 import { ConsolidationMatrix, ALL_STATEMENT_TYPES } from "@/components/consolidation-matrix";
@@ -8,7 +8,7 @@ import { NoPeriod } from "@/components/no-period";
 import { PageHeader } from "@/components/page-header";
 import { PeriodPicker } from "@/components/period-picker";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { REQUIRED_TAGS } from "@/lib/consolidation/engine";
 import { formatDateTime, periodLabel } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -17,6 +17,7 @@ import { getReconciliationMatrix } from "@/lib/reports";
 import { getT } from "@/i18n/get-locale";
 import { requirePage } from "@/lib/session";
 import { RunControls } from "./run-controls";
+import { WarningsPanel } from "./warnings-panel";
 
 export default async function ConsolidationPage({
   searchParams,
@@ -161,21 +162,10 @@ async function ReportBody({
   return (
     <>
       {matrix.run.warnings?.length ? (
-        <Card className="mb-6 border-amber-200 bg-amber-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base text-amber-800">
-              <AlertTriangle className="size-4" />
-              {t("cons.warnings")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="list-inside list-disc space-y-1 text-sm text-amber-900">
-              {(matrix.run.warnings as string[]).map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+        <WarningsPanel
+          warnings={matrix.run.warnings as string[]}
+          showLabel={t("cons.showWarnings", { n: (matrix.run.warnings as string[]).length })}
+        />
       ) : null}
       <ConsolidationMatrix
         period={period}

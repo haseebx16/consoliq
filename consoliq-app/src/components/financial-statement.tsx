@@ -36,6 +36,7 @@ function visible(a: ReportAccount) {
 type Row = {
   key: string;
   label: string;
+  code?: string;
   amount: Decimal | null;
   href?: string;
   kind: "section" | "line" | "total" | "highlight";
@@ -84,8 +85,20 @@ function StatementCard({
                 <td className={`px-6 py-2.5 ${r.kind === "total" || r.kind === "highlight" ? "" : "text-foreground/90"}`}>
                   {r.href ? (
                     <Link href={r.href} className="hover:text-primary hover:underline">
-                      {r.label}
+                      {r.code ? (
+                        <>
+                          <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
+                          <span className="ms-1.5">{r.label}</span>
+                        </>
+                      ) : (
+                        r.label
+                      )}
                     </Link>
+                  ) : r.code ? (
+                    <>
+                      <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
+                      <span className="ms-1.5">{r.label}</span>
+                    </>
                   ) : (
                     r.label
                   )}
@@ -122,6 +135,7 @@ export async function BalanceSheetStatement({
   const href = (id: string) => `/reports/drilldown?run=${runId}&account=${id}`;
   const line = (a: ReportAccount): Row => ({
     key: a.accountId,
+    code: a.code,
     label: a.name,
     amount: bsDisplay(a),
     href: href(a.accountId),
@@ -191,6 +205,7 @@ export async function IncomeStatement({
   const href = (id: string) => `/reports/drilldown?run=${runId}&account=${id}`;
   const line = (a: ReportAccount): Row => ({
     key: a.accountId,
+    code: a.code,
     label: a.name,
     amount: plDisplay(a),
     href: href(a.accountId),

@@ -158,6 +158,7 @@ export const ar: Messages = {
     emptyBody: "اعتمد موازين المنشآت، وأدخل أسعار الصرف، ثم شغّل التوحيد. سيظهر الجدول هنا.",
     warnings: "تحذيرات آخر تشغيل",
     warnCount: "{n} تحذير",
+    showWarnings: "عرض {n} تحذيرات",
   },
   reviewUi: {
     noAccess: "لا صلاحية للمراجعة",

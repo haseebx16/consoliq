@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Decimal from "decimal.js";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "@/components/numeric-input";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useAction } from "@/hooks/use-action";
@@ -220,22 +221,20 @@ export function JournalForm({
                   />
                 </td>
                 <td className="px-3 py-3 align-middle">
-                  <Input
+                  <NumericInput
                     name={`line_${i}_debit`}
                     value={l.debit}
                     onChange={(e) => update(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })}
                     className="text-right tabular-nums"
-                    inputMode="decimal"
                     placeholder="0"
                   />
                 </td>
                 <td className="px-3 py-3 align-middle">
-                  <Input
+                  <NumericInput
                     name={`line_${i}_credit`}
                     value={l.credit}
                     onChange={(e) => update(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })}
                     className="text-right tabular-nums"
-                    inputMode="decimal"
                     placeholder="0"
                   />
                 </td>
